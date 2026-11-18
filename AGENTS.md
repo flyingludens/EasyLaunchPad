@@ -40,3 +40,11 @@ pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app 
 - Homebrew：`brew tap NonchalantLudens/EasyLaunchPad <本仓库URL> && brew install --cask easylaunchpad`
 - curl：`curl -fsSL <本仓库>/raw/main/scripts/install.sh | bash`
 - DMG / PKG：GitHub Release 资产
+
+<!-- Dev Playbook: 工作流挂接（幂等，勿删） -->
+## Dev Playbook 工作流
+
+开发工作流见 `AGENTS.devplaybook.md`（开工前必须 Read）。
+- 小修改: 改 → 检 → 提交；完整任务: 先规划（SPEC）后执行
+- 提交前对照 `~/.dsh/AGENTS.md` + 提交格式规范（hook 强制）
+- 禁止占位符实现（TODO/stub/mock 数据）；密钥值禁止写入代码/项目文件
