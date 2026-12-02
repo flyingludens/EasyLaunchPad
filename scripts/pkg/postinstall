@@ -1,0 +1,16 @@
+#!/bin/bash
+# EasyLaunchPad PKG 安装后脚本
+#
+# 为什么需要它：本应用用 ad-hoc 签名（没有 Apple 开发者账号）。
+# 从浏览器下载的 PKG 带隔离属性，装出来的 .app 会继承它，
+# 之后每次启动都被 Gatekeeper 拒绝（提示「已损坏」或「无法验证」）。
+# 这里在安装完成后清掉，用户装完即可直接启动。
+set -e
+
+APP="/Applications/EasyLaunchPad.app"
+
+if [ -d "$APP" ]; then
+    /usr/bin/xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+fi
+
+exit 0
