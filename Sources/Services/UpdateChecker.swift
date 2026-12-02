@@ -37,7 +37,7 @@ enum UpdateError: LocalizedError {
 /// 从 GitHub Releases 检查最新版本。
 @MainActor
 final class UpdateChecker {
-    static let repo = "NonchalantLudens/EasyLaunchPad"
+    static let repo = "flyingludens/EasyLaunchPad"
 
     /// 获取最新 release 的版本与 DMG 资产信息。
     func fetchLatest() async throws -> ReleaseInfo {

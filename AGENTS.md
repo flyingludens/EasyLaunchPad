@@ -7,7 +7,7 @@ EasyLaunchPad：macOS 15+ 还原经典 Launchpad 的全屏应用启动器（Swif
 ## GitHub
 
 - 账户与提交身份等登录信息统一保存在 `~/.config/opencode/credentials.md`（权限 600，禁止提交仓库），需要时读取
-- 仓库：https://github.com/NonchalantLudens/EasyLaunchPad（origin，公开，MIT 协议）
+- 仓库：https://github.com/flyingludens/EasyLaunchPad（origin，公开，MIT 协议）
 - 推送：直接 `git push`（仓库级 gh 凭据助手已配置，无需交互）
 
 ## 常用命令
@@ -37,7 +37,7 @@ pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app 
 
 ## 分发方式
 
-- Homebrew：`brew tap NonchalantLudens/EasyLaunchPad <本仓库URL> && brew install --cask easylaunchpad`
+- Homebrew：`brew tap flyingludens/EasyLaunchPad <本仓库URL> && brew install --cask easylaunchpad`
 - curl：`curl -fsSL <本仓库>/raw/main/scripts/install.sh | bash`
 - DMG / PKG：GitHub Release 资产
 

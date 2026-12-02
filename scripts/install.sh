@@ -3,7 +3,7 @@
 #
 # 两种用法：
 #   1) 远程安装（不经过浏览器，因此不会带隔离属性）：
-#        curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+#        curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 #        curl -fsSL ... | bash -s -- --version 2.5.3
 #   2) DMG 内安装助手（双击 DMG 后运行，用于清掉隔离属性）：
 #        bash install.sh            # 装 DMG 里的 EasyLaunchPad.app
@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-REPO="NonchalantLudens/EasyLaunchPad"
+REPO="flyingludens/EasyLaunchPad"
 APP_NAME="EasyLaunchPad.app"
 INSTALL_DIR="/Applications"
 VERSION=""

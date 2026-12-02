@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-15%2B-black.svg)]()
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)]()
-[![Release](https://img.shields.io/github/v/release/NonchalantLudens/EasyLaunchPad)](https://github.com/NonchalantLudens/EasyLaunchPad/releases)
+[![Release](https://img.shields.io/github/v/release/flyingludens/EasyLaunchPad)](https://github.com/flyingludens/EasyLaunchPad/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -50,7 +50,7 @@ A full-screen app launcher that recreates the classic Launchpad experience — f
 The cask definition lives in this repository:
 
 ```bash
-brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad.git
+brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad.git
 brew install --cask easylaunchpad
 ```
 
@@ -59,12 +59,12 @@ brew install --cask easylaunchpad
 Downloads the latest release, verifies SHA-256 and installs to `/Applications`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
 ### DMG / PKG
 
-Download the installer from the [Releases](https://github.com/NonchalantLudens/EasyLaunchPad/releases) page:
+Download the installer from the [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) page:
 
 - **DMG** — drag EasyLaunchPad into the Applications folder
 - **PKG** — follow the installation wizard
@@ -102,11 +102,11 @@ so "drag the icon into Applications" always fails without a Developer ID.
    `安装助手.command` → **Open**. It installs to `/Applications` and clears the attribute.
 2. **One terminal command**:
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
    ```
 3. **Homebrew** (the cask declares `quarantine false`, so it is unaffected):
    ```bash
-   brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad
+   brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
    brew install --cask easylaunchpad
    ```
 

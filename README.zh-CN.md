@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-15%2B-black.svg)]()
 [![Swift](https://img.shields.io/badge/Swift-5-orange.svg)]()
-[![Release](https://img.shields.io/github/v/release/NonchalantLudens/EasyLaunchPad)](https://github.com/NonchalantLudens/EasyLaunchPad/releases)
+[![Release](https://img.shields.io/github/v/release/flyingludens/EasyLaunchPad)](https://github.com/flyingludens/EasyLaunchPad/releases)
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
@@ -50,7 +50,7 @@
 cask 定义随源码维护在本仓库：
 
 ```bash
-brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad.git
+brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad.git
 brew install --cask easylaunchpad
 ```
 
@@ -59,12 +59,12 @@ brew install --cask easylaunchpad
 自动下载最新版、校验 SHA-256 并安装到 `/Applications`：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
 ### DMG / PKG
 
-从 [Releases](https://github.com/NonchalantLudens/EasyLaunchPad/releases) 下载安装包：
+从 [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) 下载安装包：
 
 - **DMG** — 拖入「应用程序」文件夹
 - **PKG** — 双击按向导安装
@@ -102,11 +102,11 @@ curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main
    `安装助手.command` → 选择「打开」。它会安装到 `/Applications` 并清除隔离属性。
 2. **终端一行命令**：
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
    ```
 3. **Homebrew**（cask 已声明 `quarantine false`，不受影响）：
    ```bash
-   brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad
+   brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
    brew install --cask easylaunchpad
    ```
 

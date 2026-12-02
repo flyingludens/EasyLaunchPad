@@ -232,4 +232,4 @@ Update experience overhaul: inline update status in the menu bar panel, real dow
 - 应用图标（app.svg 全套尺寸）
 - MIT 许可
 
-[0.1.0]: https://github.com/NonchalantLudens/EasyLaunchPad/releases/tag/v0.1.0
+[0.1.0]: https://github.com/flyingludens/EasyLaunchPad/releases/tag/v0.1.0
