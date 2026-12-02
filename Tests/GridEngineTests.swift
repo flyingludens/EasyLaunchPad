@@ -57,6 +57,89 @@ final class GridLayoutTests: XCTestCase {
         XCTAssertEqual(pages.count, 2)
         XCTAssertEqual(pages.map(\.count), [24, 6])
     }
+
+    // MARK: - 行数必须按网格实际可用高度推算
+
+    /// 回归：小图标在 1440×900 屏上，最后一行图标名被切掉一半。
+    ///
+    /// 直接测 `LaunchpadLayoutMetrics.gridLayout`——控制器就是调它。
+    /// 之前把断言写在测试里自己算高度，回退控制器代码测试照样通过，
+    /// 等于没守住这个 bug。
+    func testSmallLevelRowsFitOn1440x900() {
+        let level = IconSizeLevel.small
+        let layout = LaunchpadLayoutMetrics.gridLayout(
+            forWindowSize: CGSize(width: 1440, height: 900),
+            level: level
+        )
+        let content = LaunchpadLayoutMetrics.contentHeight(for: layout, level: level)
+        let available = LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: 900)
+        XCTAssertLessThanOrEqual(
+            content, available,
+            "小图标排了 \(layout.rows) 行，内容 \(content)pt 超出可用 \(available)pt，最后一行会被裁掉"
+        )
+    }
+
+    /// 四个尺寸在常见分辨率上都不能溢出。
+    func testAllLevelsFitOnCommonResolutions() {
+        let screens: [(String, CGFloat, CGFloat)] = [
+            ("1440x900", 1440, 900),
+            ("1512x982", 1512, 982),
+            ("1728x1117", 1728, 1117),
+            ("1920x1080", 1920, 1080),
+            ("2560x1440", 2560, 1440),
+        ]
+        for level in IconSizeLevel.allCases {
+            for (name, w, h) in screens {
+                let layout = LaunchpadLayoutMetrics.gridLayout(
+                    forWindowSize: CGSize(width: w, height: h),
+                    level: level
+                )
+                let content = LaunchpadLayoutMetrics.contentHeight(for: layout, level: level)
+                let available = LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: h)
+                XCTAssertLessThanOrEqual(
+                    content, available,
+                    "\(level.title) 在 \(name) 上溢出：\(layout.rows) 行需 \(content)pt，可用 \(available)pt"
+                )
+                XCTAssertGreaterThanOrEqual(layout.rows, 1)
+            }
+        }
+    }
+
+    /// 用旧的错误公式（窗口高度 - 120）会算出行数过多，
+    /// 这条确保本测试确实能抓到那个 bug，而不是恒真。
+    func testOldWrongFormulaWouldOverflow() {
+        let level = IconSizeLevel.small
+        let wrongLayout = GridLayout.layout(
+            for: CGSize(width: 1440, height: 900 - 120),
+            itemWidth: level.gridItemWidth,
+            itemHeight: level.gridItemHeight
+        )
+        let content = LaunchpadLayoutMetrics.contentHeight(for: wrongLayout, level: level)
+        let available = LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: 900)
+        XCTAssertGreaterThan(
+            content, available,
+            "旧公式应当溢出，否则这条回归测试失去意义"
+        )
+    }
+
+    /// 固定占位高度必须与视图里实际用的常量一致。
+    /// 这条守住「两处各写各的」这个根因：任一处改了另一处没跟上就会失败。
+    func testFixedChromeHeightMatchesViewConstants() {
+        let expected = LaunchpadLayoutMetrics.searchTopPadding
+            + LaunchpadLayoutMetrics.searchBarHeight
+            + LaunchpadLayoutMetrics.gridTopSpacing
+            + LaunchpadLayoutMetrics.gridBottomSpacing
+        XCTAssertEqual(LaunchpadLayoutMetrics.fixedChromeHeight, expected)
+        XCTAssertEqual(LaunchpadLayoutMetrics.fixedChromeHeight, 242)
+    }
+
+    /// 可用高度不能为负（极小窗口时）。
+    func testGridAvailableHeightNeverNegative() {
+        XCTAssertEqual(LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: 0), 0)
+        XCTAssertEqual(LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: 100), 0)
+        XCTAssertEqual(LaunchpadLayoutMetrics.gridAvailableHeight(forWindowHeight: 900), 658)
+    }
+
 }
 
 final class GridNavigationTests: XCTestCase {

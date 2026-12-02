@@ -163,4 +163,4 @@ Casks/             # Homebrew cask 定义
 
 ## 许可
 
-[MIT](LICENSE) © 2026 NonchalantLudens
+[MIT](LICENSE) © 2026 flyingludens

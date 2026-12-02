@@ -15,6 +15,8 @@ Icons now respond only where they are actually drawn, right-click opens a real c
 
 ### 修复 / Fixed
 
+- **小图标时底部图标名被截断**：控制器用「窗口高度 − 120」推算每页行数，而视图里搜索栏与上下间距实际占掉 242pt，多算出的那一行被 `.clipped()` 裁掉。1440×900 屏、小图标时排出 5 行需 676pt，可用仅 658pt，溢出 18pt 正好切掉 34pt 图标名的一半。改为按网格实际可用高度推算，并把占位尺寸抽成 `LaunchpadLayoutMetrics` 供控制器与视图共用 / Bottom row labels were clipped at the small icon size: rows were derived from window height minus a hard-coded 120 while the view actually reserves 242pt, so the extra row was clipped away
+
 - **搜索框无法输入中文**：输入法候选框被启动器盖住。窗口层级用的是 `.screenSaver`（1000），而候选窗在 `.popUpMenu`（101），候选词整个被压在下面。改为 100——仍压过 Dock（20）与菜单栏（24）保证全屏覆盖，但低于候选窗 / The IME candidate window was hidden behind the launcher: the window used `.screenSaver` (1000) while candidates live at `.popUpMenu` (101). Lowered to 100, still above the Dock (20) and menu bar (24)
 
 - **图标点击区域比图标本身大**：图块留白（图标两侧各 16–32pt、图标上方与名称下方）也会响应点击，点相邻图块的缝隙可能误开应用。命中区改为「图标 + 名称」的并集，只外扩 2pt；实测命中面积从占图块 100% 降到 66–82% / Clickable area no longer covers the whole tile: the icon-plus-label union is used instead, so padding and the gaps between tiles no longer launch apps (hit area drops from 100% of the tile to 66–82%)

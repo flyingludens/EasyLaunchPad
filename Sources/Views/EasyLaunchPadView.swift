@@ -70,9 +70,9 @@ struct EasyLaunchPadView: View {
 
             VStack(spacing: 0) {
                 SearchBarView(text: $searchText, focused: $searchFocused)
-                    .padding(.top, 56)
+                    .padding(.top, LaunchpadLayoutMetrics.searchTopPadding)
                 Spacer()
-                    .frame(height: 60)
+                    .frame(height: LaunchpadLayoutMetrics.gridTopSpacing)
                 GridPagesView(
                     pages: pages,
                     selection: selection,
@@ -96,7 +96,7 @@ struct EasyLaunchPadView: View {
                 )
                 .frame(maxHeight: .infinity)
                 Spacer()
-                    .frame(height: 90)
+                    .frame(height: LaunchpadLayoutMetrics.gridBottomSpacing)
             }
             .overlay(alignment: .bottom) {
                 if searchText.trimmingCharacters(in: .whitespaces).isEmpty, pages.count > 1 {

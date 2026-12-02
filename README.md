@@ -165,4 +165,4 @@ Contributions are welcome. Please submit a pull request or open an issue.
 
 ## License
 
-[MIT](LICENSE) © 2026 NonchalantLudens
+[MIT](LICENSE) © 2026 flyingludens

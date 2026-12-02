@@ -139,10 +139,13 @@ final class EasyLaunchPadController: ObservableObject {
     private func recomputeGridLayout(size: IconSizeLevel? = nil) {
         guard let target = currentScreen else { return }
         let level = size ?? settings?.iconSize ?? .medium
-        gridLayout = GridLayout.layout(
-            for: CGSize(width: target.frame.width, height: target.frame.height - 120),
-            itemWidth: level.gridItemWidth,
-            itemHeight: level.gridItemHeight
+        // 走 LaunchpadLayoutMetrics：行数按「网格实际可用高度」推算。
+        // 视图里搜索栏与上下间距共占 242pt，之前这里减 120，
+        // 多算出来的那一行会被 GridPageView 的 .clipped() 裁掉，
+        // 表现为小图标时最后一行图标名被切掉一半。
+        gridLayout = LaunchpadLayoutMetrics.gridLayout(
+            forWindowSize: target.frame.size,
+            level: level
         )
     }
 

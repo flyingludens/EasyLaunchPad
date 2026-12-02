@@ -23,7 +23,7 @@ struct SearchBarView: View {
             }
         }
         .padding(.horizontal, 14)
-        .frame(width: 300, height: 36)
+        .frame(width: 300, height: LaunchpadLayoutMetrics.searchBarHeight)
         .background(.white.opacity(0.15), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture {

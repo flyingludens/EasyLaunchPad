@@ -20,7 +20,7 @@ struct AboutSettingsView: View {
             Text("版本 \(version) (\(build))")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            Text("© 2026 NonchalantLudens")
+            Text("© 2026 flyingludens")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }

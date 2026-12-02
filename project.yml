@@ -31,7 +31,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSMinimumSystemVersion: "15.0"
         NSHighResolutionCapable: true
-        NSHumanReadableCopyright: "© 2026 NonchalantLudens"
+        NSHumanReadableCopyright: "© 2026 flyingludens"
   EasyLaunchPadTests:
     type: bundle.unit-test
     platform: macOS
