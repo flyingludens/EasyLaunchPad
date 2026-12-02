@@ -1,165 +1,165 @@
 # EasyLaunchPad
 
-> 还原经典 Launchpad 的 macOS 15+ 全屏应用启动器
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-15%2B-black.svg)]()
-[![Swift](https://img.shields.io/badge/Swift-5-orange.svg)]()
 [![Release](https://img.shields.io/github/v/release/flyingludens/EasyLaunchPad)](https://github.com/flyingludens/EasyLaunchPad/releases)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+还原经典 Launchpad 网格的 macOS 全屏应用启动器。
 
-在 macOS 15+（Launchpad 已被移除）上重新呈现老版本 Launchpad 的完整体验：全屏网格、毛玻璃背景、分页、搜索、删除模式、全局快捷键与触控板手势。
+[Apple 在 macOS 26 Tahoe 中移除了 Launchpad](https://www.macworld.com/article/2830963/macos-tahoe-apps-replaces-launchpad.html)，替换成 Spotlight 里的「Apps」视图——按系统分类排列，不支持文件夹，也不能自己摆放。EasyLaunchPad 把它替掉的那个交互还原回来：按 F4 弹出全屏网格，桌面作模糊背景，点图标即启动。安装后自动扫描应用目录，不需要任何配置。
 
 ## 目录
 
-- [功能特性](#功能特性)
-- [系统要求](#系统要求)
+- [环境要求](#环境要求)
 - [安装](#安装)
-- [使用指南](#使用指南)
+- [使用](#使用)
+- [设置](#设置)
+- [已知限制](#已知限制)
 - [故障排查](#故障排查)
-- [从源码构建](#从源码构建)
-- [项目结构](#项目结构)
+- [开发](#开发)
 - [参与贡献](#参与贡献)
-- [许可](#许可)
+- [许可证](#许可证)
 
-## 功能特性
+## 环境要求
 
-- **全屏展示** — 覆盖层全屏窗口，即时呼出/关闭，无 Space 切换延迟
-- **经典视觉** — 模糊壁纸背景 + 渐变暗层、多页网格、分页圆点
-- **应用管理** — 自动扫描 `/Applications`、`/System/Applications`、`~/Applications`；支持手动添加、隐藏（可恢复）、移入废纸篓
-- **实时搜索** — 输入即过滤，匹配高亮
-- **全局快捷键** — 默认 F4 呼出/关闭，可自定义（支持冲突检测）
-- **键盘导航** — 方向键移动选择、左右键切换页面、回车打开、Esc 退出
-- **触控板手势** — 两指/三指滑动或滚轮切换页面（带档位防抖）、捏合关闭
-- **删除模式** — 按住 Option 图标抖动 + 删除徽标
-- **个性化** — 4 级图标大小、图标入场动画开关、系统应用显示开关
-- **多显示器** — 按鼠标所在屏幕呼出，全屏尺寸精确
-
-## 系统要求
-
-| 项目 | 要求 |
-| --- | --- |
-| 系统 | macOS 15.0 及以上 |
-| 架构 | Apple Silicon 或 Intel |
+macOS 15.0 或更高版本，Apple Silicon 或 Intel。
 
 ## 安装
 
-### Homebrew（推荐）
+三种方式任选一种。都会装到 `/Applications`，并清除会让 Gatekeeper 拦截应用的隔离属性。
 
-cask 定义随源码维护在本仓库：
+**Homebrew**
 
 ```bash
-brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad.git
+brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
 brew install --cask easylaunchpad
 ```
 
-### curl 脚本
+**PKG**
 
-自动下载最新版、校验 SHA-256 并安装到 `/Applications`：
+从 [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) 下载 `EasyLaunchPad-x.y.z.pkg` 后双击。在已安装旧版本的机器上直接运行新包即完成覆盖升级；安装脚本会先退出运行中的实例并删掉旧 bundle，不需要手动卸载。
+
+**终端**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
-### PKG
+验证安装：
 
-从 [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) 下载 `EasyLaunchPad-x.y.z.pkg`，双击按向导安装。
+```bash
+defaults read /Applications/EasyLaunchPad.app/Contents/Info.plist CFBundleShortVersionString
+```
 
-支持**覆盖安装**：已装过旧版本时直接双击新包即可，安装脚本会先退出运行中的实例、
-清掉旧包再装新版，不需要手动删除。
+会输出已安装的版本号，例如 `2.6.2`。
 
-按 **F4**（或自定义快捷键）呼出 Launchpad。
+按 <kbd>F4</kbd> 呼出启动器。需要开机自启时，打开 设置 → 通用，开启「登录时自动启动」。该选项要求应用位于 `/Applications`。
 
-> 开机自启动需将应用安装在 `/Applications` 后，在 设置 → 通用 → 登录时自动启动 中开启。
-
-## 使用指南
+## 使用
 
 | 操作 | 方式 |
 | --- | --- |
-| 呼出 / 关闭 | F4 或自定义全局快捷键；点击菜单栏图标 |
-| 打开应用 | 点击图标 / 选中后回车 |
-| 切换页面 | 左右方向键 / 两指滑动 / 滚轮（带档位防抖） |
-| 搜索 | 直接输入文字（无需点击搜索框）/ Cmd+F 聚焦 |
-| 删除模式 | 按住 Option → 图标抖动 → 点击 × → 隐藏或移入废纸篓 |
-| 右键菜单 | 右键点击图标 → 打开 / 在访达中显示 / 固定到程序坞 / 隐藏 / 移到废纸篓 |
-| 关闭 | Esc / 点击空白区域 |
+| 呼出或关闭 | <kbd>F4</kbd>、自定义快捷键，或点击菜单栏图标 |
+| 启动应用 | 点击图标，或选中后按 <kbd>Return</kbd> |
+| 移动选中项 | 方向键 |
+| 切换页面 | <kbd>←</kbd> <kbd>→</kbd>、两指滑动，或滚轮 |
+| 搜索 | 直接输入，或按 <kbd>⌘F</kbd> 聚焦输入框 |
+| 图标右键菜单 | 右键点击图标 |
+| 隐藏或删除应用 | 按住 <kbd>Option</kbd> 进入删除模式，再点 × 徽标 |
+| 关闭 | <kbd>Esc</kbd>，或点击空白区域 |
 
-## 故障排查
+搜索支持系统输入法输入中文，命中片段会在应用名中高亮。
 
-### 「已损坏，无法打开」/「Apple 无法检查是否包含恶意软件」
+Mission Control 占用的四指缩合手势无法被第三方应用捕获，所以翻页使用两指或三指滑动，或滚轮。
 
-这两种提示与代码无关，只取决于包上是否带**隔离属性**（`com.apple.quarantine`）。
+## 设置
 
-本应用用 ad-hoc 签名（没有 Apple 开发者账号）。macOS 的 Gatekeeper 对
-「带隔离属性 + 非 Developer ID 签名」的应用一律拒绝启动；签名被改动过则提示
-「已损坏」。浏览器下载的 PKG 会带隔离属性，装出来的应用会继承它。
+四个标签页，入口在菜单栏图标 → 设置。
 
-**推荐安装方式（任选其一，都会自动清掉隔离属性）**
+| 标签页 | 控制项 |
+| --- | --- |
+| 通用 | 全局快捷键、背景不透明度、图标大小（4 级）、入场动画、显示系统应用、自动检查更新、登录时自动启动 |
+| 手势 | 滑动切换页面与捏合关闭，各自独立开关 |
+| 应用管理 | 手动添加应用，恢复已隐藏的应用 |
+| 关于 | 版本号与构建号 |
 
-1. **PKG 双击安装**：从 Releases 下载 `.pkg` 后双击。安装脚本（postinstall）
-   会在文件落地后清除隔离属性，并校验签名完整性。
-2. **终端一行命令**：
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
-   ```
-3. **Homebrew**（cask 已声明 `quarantine false`，不受影响）：
-   ```bash
-   brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
-   brew install --cask easylaunchpad
-   ```
+背景不透明度从完全透明到完全不透明，默认完全不透明。调低后桌面会逐渐透出。
 
-**已经装好但被拦下时**
+## 已知限制
+
+应用使用 ad-hoc 签名。本项目没有 Apple 开发者账号，因此 Gatekeeper 会把刚下载的副本视为不可信。上面每种安装方式都会清除 `com.apple.quarantine` 属性来绕过这一限制，应用在每次启动和每次自动更新后也会再清一次。如果手动从压缩包里把应用拖出来，就会撞上拦截，需要自己清除：
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
-排查过程与实测数据见 [`docs/gatekeeper.md`](docs/gatekeeper.md)。
+自动更新会原地替换 bundle，所以应用必须位于当前用户可写的位置。以管理员用户装到 `/Applications` 属于正常情况；从只读卷或他人主目录运行会禁用更新路径。
 
-应用自身也会在每次成功启动后清除该属性（`QuarantineService`），
-自动更新替换新包后同样会清（`UpdateInstaller`），所以只需处理第一次启动。
+启动器不支持文件夹、小组件，也不支持多个分组页。它列出 `/Applications`、`/System/Applications` 和 `~/Applications` 里找到的应用，加上手动添加的那些。
 
-**为什么不换成自签名证书**：自签名证书在别人机器上不受信任，
-Gatekeeper 一样拒绝，且会引入「证书过期后应用打不开」的新问题。
-ad-hoc + 安装时清隔离属性是当前条件下最稳的做法。
+## 故障排查
 
-## 从源码构建
+**「已损坏，无法打开」或「Apple 无法验证是否包含恶意软件」**
+
+隔离属性还在。清除它：
 
 ```bash
-# 生成 Xcode 项目并构建
-xcodegen generate
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
-
-# 运行测试
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
-
-# 打包 PKG（唯一发布格式，含 preinstall/postinstall）
-./scripts/build-pkg.sh
-
-# 打包 PKG 安装包
-pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app \
-  --install-location /Applications --version 0.1.0 \
-  --identifier com.easylaunchpad.app build/EasyLaunchPad-0.1.0.pkg
+xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
-## 项目结构
+这一行为背后的实测数据，以及为什么自签名证书解决不了问题，见 [`docs/gatekeeper.md`](docs/gatekeeper.md)。
+
+**按快捷键没有反应**
+
+已被其他应用占用。打开 设置 → 通用 重新录制一个组合；录制器会立即提示冲突。
+
+**部分系统应用不显示**
+
+设置 → 通用 → 显示系统应用。关闭时不会扫描 `/System/Applications`。计算器这类应用仍可按住 <kbd>Option</kbd> 单独隐藏。
+
+## 开发
+
+需要 Xcode 与 [XcodeGen](https://github.com/yonaskolb/XcodeGen)。项目部署目标是 macOS 15.0，用当前 Xcode 附带的 macOS SDK 构建。
+
+```bash
+# 生成 Xcode 工程
+xcodegen generate
+
+# 构建
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
+  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" build
+
+# 运行测试
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
+  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" test
+
+# 打包安装包
+./scripts/build-pkg.sh
+```
+
+构建产物要放在仓库之外。仓库位于 `~/Documents` 时，放在仓库里的构建产物每次运行都会让 macOS 弹出「访问文稿文件夹」授权框——ad-hoc 签名把 TCC 授权绑在 cdhash 上，而 cdhash 每次构建都会变。安装后的正式版本不受影响。详见 [`docs/development.md`](docs/development.md)。
+
+测试覆盖网格布局与导航、图标命中几何、设置持久化与迁移、版本解析、快捷键格式化，以及安装脚本。
 
 ```text
 Sources/
-├── Models/        # AppItem、IconSizeLevel
-├── Services/      # 应用扫描、窗口控制、热键、图标/壁纸缓存
-├── Settings/      # 设置模型与持久化
-└── Views/         # SwiftUI 界面
-Tests/             # 单元测试
-scripts/           # 打包与图标生成脚本
-Casks/             # Homebrew cask 定义
+├── Models/       # 应用条目、图标尺寸、布局度量、版本号
+├── Persistence/  # UserDefaults 存储
+├── Services/     # 应用扫描、窗口控制、快捷键、更新、隔离属性
+├── Settings/     # 设置模型与快捷键格式化
+└── Views/        # SwiftUI 界面
+Tests/
+scripts/          # 安装与打包
+Casks/            # Homebrew cask
+docs/             # 排查记录
 ```
 
 ## 参与贡献
 
-欢迎贡献。请提交 Pull Request 或提交 Issue。
+Bug 与功能建议请提 issue。欢迎 PR；提交前请跑一遍测试，提交信息保持 `<type>(<scope>): <description>` 的形式。
 
-## 许可
+## 许可证
 
-[MIT](LICENSE) © 2026 flyingludens
+MIT。见 [LICENSE](LICENSE)。© 2026 flyingludens

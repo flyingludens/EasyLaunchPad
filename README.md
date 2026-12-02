@@ -1,170 +1,165 @@
 # EasyLaunchPad
 
-> Classic Launchpad-style full-screen app launcher for macOS 15+
+[English](README.md) | [简体中文](README.zh-CN.md)
 
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![macOS](https://img.shields.io/badge/macOS-15%2B-black.svg)]()
-[![Swift](https://img.shields.io/badge/Swift-5-orange.svg)]()
 [![Release](https://img.shields.io/github/v/release/flyingludens/EasyLaunchPad)](https://github.com/flyingludens/EasyLaunchPad/releases)
 
-[English](README.md) | [简体中文](README.zh-CN.md)
+A full-screen app launcher for macOS that brings back the classic Launchpad grid.
 
-A full-screen app launcher that recreates the classic Launchpad experience — full-screen grid, frosted-glass background, pagination, search, delete mode, global hotkey and trackpad gestures.
+[Apple removed Launchpad in macOS 26 Tahoe](https://www.macworld.com/article/2830963/macos-tahoe-apps-replaces-launchpad.html) and replaced it with an Apps view inside Spotlight, which sorts applications by system categories and offers no folders or custom arrangement. EasyLaunchPad restores the interaction it replaced: press F4, get a full-screen grid over a blurred desktop, and click to launch. It scans your application folders automatically, so there is nothing to configure after installing.
 
-## Table of Contents
+## Contents
 
-- [Features](#features)
 - [Requirements](#requirements)
-- [Installation](#installation)
+- [Install](#install)
 - [Usage](#usage)
+- [Settings](#settings)
+- [Limitations](#limitations)
 - [Troubleshooting](#troubleshooting)
-- [Build from Source](#build-from-source)
-- [Project Structure](#project-structure)
+- [Development](#development)
 - [Contributing](#contributing)
 - [License](#license)
 
-## Features
-
-- **Full-screen presentation** — instant overlay window, no Space-switching delay
-- **Classic visuals** — blurred wallpaper + gradient dimming, multi-page grid, page dots
-- **App management** — auto-scans `/Applications`, `/System/Applications`, `~/Applications`; manual add, hide (restorable), move to Trash
-- **Live search** — type to filter instantly with match highlighting
-- **Global hotkey** — F4 by default, customizable with conflict detection
-- **Keyboard navigation** — arrow keys, left/right to switch pages, Return to open, Esc to dismiss
-- **Trackpad gestures** — two/three-finger swipe or scroll wheel page switching (debounced), pinch to close
-- **Delete mode** — hold Option to jiggle icons with delete badges
-- **Customization** — 4 icon size levels, icon entry animation toggle, system apps toggle
-- **Multi-display** — opens on the screen under the mouse cursor with exact full-screen sizing
-
 ## Requirements
 
-| Requirement | Version |
-| --- | --- |
-| macOS | 15.0 or later |
-| Architecture | Apple Silicon or Intel |
+macOS 15.0 or later, on Apple Silicon or Intel.
 
-## Installation
+## Install
 
-### Homebrew (recommended)
+Pick one. All three install to `/Applications` and clear the quarantine attribute that would otherwise make Gatekeeper block the app.
 
-The cask definition lives in this repository:
+**Homebrew**
 
 ```bash
-brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad.git
+brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
 brew install --cask easylaunchpad
 ```
 
-### curl script
+**PKG**
 
-Downloads the latest release, verifies SHA-256 and installs to `/Applications`:
+Download `EasyLaunchPad-x.y.z.pkg` from [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) and double-click it. Running a newer package over an existing install upgrades in place; the install scripts quit the running instance and remove the old bundle first, so you never need to uninstall manually.
+
+**Terminal**
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
-### PKG
+Verify the install:
 
-Download `EasyLaunchPad-x.y.z.pkg` from the [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) page and double-click it.
+```bash
+defaults read /Applications/EasyLaunchPad.app/Contents/Info.plist CFBundleShortVersionString
+```
 
-**Upgrades in place**: when an older version is already installed, just run the new
-package. The install scripts quit the running instance, remove the old bundle and
-install the new one — no manual uninstall needed.
+It prints the installed version, for example `2.6.2`.
 
-Press **F4** (or your custom hotkey) to open the launcher.
-
-> Auto-launch at login requires the app to be installed in `/Applications`, then enable Settings → General → Launch at login.
+Press <kbd>F4</kbd> to open the launcher. To launch at login, open Settings → General and turn on Launch at login. That option requires the app to live in `/Applications`.
 
 ## Usage
 
 | Action | How |
 | --- | --- |
-| Open / Close | F4 or custom global hotkey; click the menu bar icon |
-| Open an app | Click the icon / select and press Return |
-| Switch pages | Left/Right arrows / two-finger swipe / scroll wheel (debounced) |
-| Search | Just type (no need to click the field) / Cmd+F to focus |
-| Delete mode | Hold Option → icons jiggle → click × → Hide or Move to Trash |
-| Context menu | Right-click an icon → Open / Show in Finder / Pin to Dock / Hide / Move to Trash |
-| Dismiss | Esc / click on empty space |
+| Open or close | <kbd>F4</kbd>, your custom hotkey, or the menu bar icon |
+| Launch an app | Click its icon, or select it and press <kbd>Return</kbd> |
+| Move the selection | Arrow keys |
+| Switch pages | <kbd>←</kbd> <kbd>→</kbd>, two-finger swipe, or scroll wheel |
+| Search | Start typing, or <kbd>⌘F</kbd> to focus the field |
+| Icon context menu | Right-click an icon |
+| Hide or trash an app | Hold <kbd>Option</kbd> to enter delete mode, then click the × badge |
+| Dismiss | <kbd>Esc</kbd> or click empty space |
 
-## Troubleshooting
+Search accepts Chinese input through the system IME. Matches are highlighted in the app name.
 
-### "Apple cannot verify EasyLaunchPad is free of malware"
+The four-finger pinch that Mission Control uses cannot be captured by third-party apps, so page switching uses two- or three-finger swipes, or the scroll wheel.
 
-The app is **ad-hoc signed** (no Apple Developer account). Gatekeeper refuses to launch an app
-that is both quarantined and not Developer ID signed — that is what produces
-**"EasyLaunchPad is damaged"** or **"Apple cannot check it for malicious software"**.
-The message depends only on the `com.apple.quarantine` attribute, not on the code.
-PKGs downloaded by a browser carry that attribute, and the installed app inherits it.
-so "drag the icon into Applications" always fails without a Developer ID.
+## Settings
 
-**Install with one of these instead — each strips the quarantine attribute:**
+Four tabs, all under the menu bar icon → Settings.
 
-1. **PKG installer**: download the `.pkg` from Releases and double-click it. Its
-   `postinstall` script clears the attribute once the files are in place and verifies
-   the signature.
-2. **One terminal command**:
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
-   ```
-3. **Homebrew** (the cask declares `quarantine false`, so it is unaffected):
-   ```bash
-   brew tap flyingludens/EasyLaunchPad https://github.com/flyingludens/EasyLaunchPad
-   brew install --cask easylaunchpad
-   ```
+| Tab | What it controls |
+| --- | --- |
+| General | Global hotkey, background opacity, icon size (4 levels), entry animation, system app visibility, auto-update check, launch at login |
+| Gestures | Swipe page switching and pinch-to-close, each toggleable |
+| App Management | Add an application by hand, and restore hidden ones |
+| About | Version and build number |
 
-**Already installed and blocked?**
+Background opacity runs from fully transparent to fully opaque, and defaults to opaque. Lowering it lets the desktop show through.
+
+## Limitations
+
+The app is ad-hoc signed. There is no Apple Developer account behind this project, so Gatekeeper treats a freshly downloaded copy as untrusted. Every install path above removes the `com.apple.quarantine` attribute to work around this, and the app clears it again after each launch and each auto-update. If you install by dragging the app out of an archive manually, you will hit the block and need to clear the attribute yourself:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
-See [`docs/gatekeeper.md`](docs/gatekeeper.md) for the investigation log and measurements.
+Auto-update replaces the bundle in place, so the app must sit somewhere writable by your user. Installed under `/Applications` by an admin user, that is the normal case. Running from a read-only volume or another user's home directory disables the update path.
 
-The app also clears the attribute itself after every successful launch (`QuarantineService`),
-and after replacing its bundle during an auto-update (`UpdateInstaller`), so only the very
-first launch needs this.
+The launcher does not support folders, widgets, or multiple pages of dock-like groups. It lists applications found in `/Applications`, `/System/Applications`, and `~/Applications`, plus anything you add by hand.
 
-**Why not a self-signed certificate?** A self-signed cert is not trusted on anyone else's
-machine, so Gatekeeper still refuses — and it adds a new failure mode when the certificate
-expires. Ad-hoc signing plus stripping quarantine at install time is the most robust option
-without a paid developer account.
+## Troubleshooting
 
-## Build from Source
+**"EasyLaunchPad is damaged" or "Apple cannot check it for malicious software"**
+
+The quarantine attribute is still present. Clear it:
 
 ```bash
-# Generate the Xcode project and build
-xcodegen generate
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
-
-# Run tests
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
-
-# Package the PKG (the only release format, includes preinstall/postinstall)
-./scripts/build-pkg.sh
-
-# Package the PKG installer
-pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app \
-  --install-location /Applications --version 0.1.0 \
-  --identifier com.easylaunchpad.app build/EasyLaunchPad-0.1.0.pkg
+xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
-## Project Structure
+The measurements behind this behaviour, and why a self-signed certificate does not help, are in [`docs/gatekeeper.md`](docs/gatekeeper.md).
+
+**The hotkey does nothing**
+
+Another app already registered it. Open Settings → General and record a different combination; the recorder reports conflicts immediately.
+
+**Some system apps are missing**
+
+Settings → General → Show system apps. When off, `/System/Applications` is not scanned. Calculator and similar apps can still be hidden individually with <kbd>Option</kbd>.
+
+## Development
+
+Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The project targets macOS 15.0 and builds with the macOS SDK shipped in current Xcode releases.
+
+```bash
+# Generate the Xcode project
+xcodegen generate
+
+# Build
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
+  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" build
+
+# Run the test suite
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
+  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" test
+
+# Package the installer
+./scripts/build-pkg.sh
+```
+
+Keep DerivedData outside the repository. A build product under `~/Documents` makes macOS prompt for Documents folder access on every run, since ad-hoc signing pins the TCC grant to a cdhash that changes on each build. The installed app is unaffected. See [`docs/development.md`](docs/development.md).
+
+The test suite covers grid layout and navigation, icon hit geometry, settings persistence and migration, version parsing, hotkey formatting, and the install scripts.
 
 ```text
 Sources/
-├── Models/        # AppItem, IconSizeLevel
-├── Services/      # App scanning, window control, hotkey, icon/wallpaper caches
-├── Settings/      # Settings model and persistence
-└── Views/         # SwiftUI interface
-Tests/             # Unit tests
-scripts/           # Packaging and icon generation scripts
-Casks/             # Homebrew cask definition
+├── Models/       # App items, icon sizing, layout metrics, version
+├── Persistence/  # UserDefaults store
+├── Services/     # App scanning, window control, hotkey, updates, quarantine
+├── Settings/     # Settings model and hotkey formatting
+└── Views/        # SwiftUI interface
+Tests/
+scripts/          # Installer and packaging
+Casks/            # Homebrew cask
+docs/             # Investigation notes
 ```
 
 ## Contributing
 
-Contributions are welcome. Please submit a pull request or open an issue.
+Open an issue for bugs and feature requests. Pull requests are welcome; run the test suite before submitting, and keep commit messages in the form `<type>(<scope>): <description>`.
 
 ## License
 
-[MIT](LICENSE) © 2026 flyingludens
+MIT. See [LICENSE](LICENSE). © 2026 flyingludens
