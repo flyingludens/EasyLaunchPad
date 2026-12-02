@@ -20,7 +20,12 @@ cd "$(dirname "$0")/.."
 
 VERSION=$(grep MARKETING_VERSION project.yml | head -1 | awk '{print $2}')
 BUILD=$(grep CURRENT_PROJECT_VERSION project.yml | head -1 | awk '{print $2}')
-DERIVED="build/DerivedData"
+# 构建产物放在 ~/Library/Caches 下，不放仓库内的 build/。
+# 仓库通常位于 ~/Documents 内，而 macOS 把「文稿」视为受保护目录：
+# 调试构建从那里运行时，系统会弹出「想访问文稿文件夹中的文件」授权框，
+# 而且 ad-hoc 签名的 designated requirement 只有 cdhash，
+# 每次重新构建 cdhash 都变，TCC 的旧授权对不上，于是每次都要重新点一遍。
+DERIVED="$HOME/Library/Caches/EasyLaunchPad/DerivedData"
 APP="$DERIVED/Build/Products/Release/EasyLaunchPad.app"
 PKG="build/EasyLaunchPad-$VERSION.pkg"
 SCRIPTS="scripts/pkg"
