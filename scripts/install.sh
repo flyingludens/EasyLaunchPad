@@ -65,6 +65,12 @@ finish_install() {
     else
         say "警告: 签名校验未通过，安装包可能在下载中损坏，请重新下载。"
     fi
+    # 报告装上去的版本。装错包（例如取到别的挂载卷里的旧版本）时，
+    # 这里能立刻看出来，而不是等用户启动后发现版本没变。
+    local installed
+    installed=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" \
+        "$TARGET/Contents/Info.plist" 2>/dev/null || true)
+    [ -n "$installed" ] && say "==> 已安装版本 $installed"
     say "==> 完成。按 F4 呼出 EasyLaunchPad。"
     if [ -t 0 ] && [ -z "${ELP_NO_LAUNCH:-}" ]; then
         open "$TARGET"
@@ -88,7 +94,10 @@ locate_local_app() {
     # 1. 脚本自身所在目录 —— DMG 里安装助手与 .app 同级，最常见
     # 2. 上一级目录 —— 脚本被放在子目录里分发时
     # 3. 当前工作目录 —— 用户 cd 到 .app 所在目录后执行
-    # 4. 已挂载卷的根 —— 脚本被复制到别处执行，但仍从 DMG 安装
+    # 4. 名为 EasyLaunchPad* 的已挂载卷 —— 脚本被复制到别处执行，但仍从 DMG 安装
+    #
+    # 第 4 步只认卷名，不遍历全部挂载点：机器上可能残留别的 DMG 挂载，
+    # 那些卷里也可能有同名 .app（旧版本），按挂载顺序取会装错版本。
     local candidates=(
         "$script_dir/$APP_NAME"
         "$script_dir/../$APP_NAME"
@@ -99,7 +108,7 @@ locate_local_app() {
         [ -n "$m" ] && candidates+=("$m/$APP_NAME")
     done < <(list_mounted_roots)
     for candidate in "${candidates[@]}"; do
-        if [ -d "$candidate" ]; then
+        if is_our_app "$candidate"; then
             printf '%s\n' "$candidate"
             return 0
         fi
@@ -107,15 +116,23 @@ locate_local_app() {
     return 1
 }
 
-# 列出已挂载卷的挂载点（含 /Volumes 与自定义 mountpoint）。
+# 校验候选 .app 确实是本应用，避免装到同名但不相关的包。
+is_our_app() {
+    local path="$1"
+    [ -d "$path" ] || return 1
+    local plist="$path/Contents/Info.plist"
+    [ -f "$plist" ] || return 1
+    local id
+    id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$plist" 2>/dev/null) || return 1
+    [ "$id" = "com.easylaunchpad.app" ]
+}
+
+# 列出可能装着本应用的挂载卷（只认卷名，避免取到残留的其它 DMG）。
 list_mounted_roots() {
-    if [ -d /Volumes ]; then
-        for candidate in /Volumes/*; do
-            [ -d "$candidate" ] && printf '%s\n' "$candidate"
-        done
-    fi
-    # 自定义 -mountpoint 挂载不在 /Volumes 下，从 mount 输出里取
-    /sbin/mount | sed -n 's/.* on \(.*\) (.*)$/\1/p'
+    local candidate
+    for candidate in /Volumes/EasyLaunchPad*; do
+        [ -d "$candidate" ] && printf '%s\n' "$candidate"
+    done
 }
 
 if [ "$LOCAL_MODE" -eq 1 ] || ! command -v curl >/dev/null 2>&1; then
