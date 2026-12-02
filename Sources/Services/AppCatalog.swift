@@ -12,6 +12,9 @@ final class AppCatalog: ObservableObject {
     private var orderIDs: [String] = []
     private let selfBundleID = Bundle.main.bundleIdentifier ?? ""
     private var refreshScheduled = false
+    /// 在途扫描期间收到的刷新请求，扫描结束后补跑。
+    private var refreshPending = false
+    private var isMonitoring = false
     private var directoryMonitors: [DispatchSourceFileSystemObject] = []
     private var refreshTimer: Timer?
 
@@ -26,17 +29,31 @@ final class AppCatalog: ObservableObject {
 
     /// 合并同一事件循环内的多次刷新，目录扫描在后台执行，
     /// 主线程只做过滤合并与发布，避免动画期间卡顿。
+    ///
+    /// `refreshScheduled` 必须覆盖整个在途周期：若在 Task 起始处就置回 false，
+    /// 扫描期间再次触发 refresh 会并发跑第二次扫描；两次扫描各自在开始时
+    /// 快照 hidden/trashed/manual，完成顺序不确定，旧快照后完成就会把
+    /// 刚隐藏/刚删除的应用写回列表。`refreshPending` 记录期间的新请求，
+    /// 在途扫描结束后再补跑一次，保证最终状态是最新的。
     func refresh() {
-        guard !refreshScheduled else { return }
+        guard !refreshScheduled else {
+            refreshPending = true
+            return
+        }
         refreshScheduled = true
         Task { @MainActor in
+            repeat {
+                refreshPending = false
+                await performRefresh()
+            } while refreshPending
             refreshScheduled = false
-            await performRefresh()
         }
     }
 
     /// 监控应用目录变化（安装/卸载/移动应用时实时刷新列表）。
     func startMonitoring() {
+        guard !isMonitoring else { return }
+        isMonitoring = true
         let dirs = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
         for dir in dirs {
             let fd = open(dir, O_EVTONLY)
@@ -55,6 +72,22 @@ final class AppCatalog: ObservableObject {
             source.resume()
             directoryMonitors.append(source)
         }
+    }
+
+    /// 停止目录监控并释放文件描述符。
+    /// DispatchSource 只有被 cancel 才会执行 cancelHandler 里的 close(fd)，
+    /// 仅靠 ARC 释放会泄漏 fd。
+    func stopMonitoring() {
+        refreshTimer?.invalidate()
+        refreshTimer = nil
+        directoryMonitors.forEach { $0.cancel() }
+        directoryMonitors.removeAll()
+        isMonitoring = false
+    }
+
+    deinit {
+        refreshTimer?.invalidate()
+        directoryMonitors.forEach { $0.cancel() }
     }
 
     /// 目录事件防抖：安装/卸载过程中的多次事件合并为一次刷新。
@@ -81,6 +114,8 @@ final class AppCatalog: ObservableObject {
                 includeSystemApps: includeSystem
             )
         }.value
+        // 磁盘上已不存在的「已删除」标记不再需要，否则重装同名应用会被永久过滤
+        pruneTrashedIDs(against: newApps)
         let ordered = Self.applyingOrder(newApps, orderIDs: orderIDs)
         // 内容未变化时不发布，避免无谓动画
         if apps != ordered {
@@ -173,6 +208,14 @@ final class AppCatalog: ObservableObject {
     func markTrashed(_ app: AppItem) {
         trashedIDs.insert(app.id)
         refresh()
+    }
+
+    /// 清理已不存在于磁盘的「已删除」标记。
+    /// `trashedIDs` 只增不减会让用户重装同一 bundle id 的应用后仍看不到它，
+    /// 直到重启 App 才恢复。
+    private func pruneTrashedIDs(against scanned: [AppItem]) {
+        guard !trashedIDs.isEmpty else { return }
+        trashedIDs.formIntersection(Set(scanned.map(\.id)))
     }
 
     // MARK: - Scanning (后台执行，非隔离)

@@ -1,0 +1,146 @@
+import Carbon.HIToolbox
+import XCTest
+@testable import EasyLaunchPad
+
+/// 设置持久化的回归测试。
+///
+/// 对应缺陷：
+/// 1. `loadHotkeyKeyCode` 用 `value > 0` 判断是否已配置，而 `kVK_ANSI_A == 0`
+///    是合法键码，用户录 ⌘A 后会被回退成 F4。
+/// 2. `loadIconSize` 用 `IconSizeLevel(rawValue: integer(forKey:)) ?? .medium`，
+///    键缺失时 integer 返回 0 正好是 `.small`，默认值永远不生效。
+final class StoreTests: XCTestCase {
+
+    override func setUp() {
+        super.setUp()
+        clearStoreKeys()
+    }
+
+    override func tearDown() {
+        clearStoreKeys()
+        super.tearDown()
+    }
+
+    private func clearStoreKeys() {
+        let defaults = UserDefaults.standard
+        for key in ["hotkeyKeyCode", "hotkeyModifiers", "iconSize",
+                    "hiddenApps", "manualApps", "appOrder", "backgroundTransparency",
+                    "backgroundDim"] {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
+    // MARK: - 热键
+
+    /// 键码 0（kVK_ANSI_A）是合法值，必须原样读回。
+    func testHotkeyKeyCodeZeroIsPreserved() {
+        XCTAssertEqual(kVK_ANSI_A, 0, "前提：A 的键码是 0，正是这条缺陷的触发条件")
+        EasyLaunchPadStore.saveHotkey(keyCode: 0, modifiers: UInt32(cmdKey))
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyKeyCode(), 0, "⌘A 不能被回退成 F4")
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyModifiers(), UInt32(cmdKey))
+    }
+
+    func testHotkeyKeyCodeDefaultWhenMissing() {
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyKeyCode(), UInt32(kVK_F4))
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyModifiers(), 0)
+    }
+
+    func testHotkeyRoundTrip() {
+        EasyLaunchPadStore.saveHotkey(keyCode: UInt32(kVK_F1), modifiers: UInt32(cmdKey | optionKey))
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyKeyCode(), UInt32(kVK_F1))
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyModifiers(), UInt32(cmdKey | optionKey))
+    }
+
+    /// 存储里被写入负数或超范围值时不能崩溃：`UInt32(negative)` 会 trap。
+    func testHotkeyKeyCodeClampsOutOfRangeValue() {
+        UserDefaults.standard.set(-1, forKey: "hotkeyKeyCode")
+        XCTAssertNoThrow(EasyLaunchPadStore.loadHotkeyKeyCode())
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyKeyCode(), 0, "负数应钳制到 0，而不是崩溃")
+
+        UserDefaults.standard.set(Int.max, forKey: "hotkeyKeyCode")
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyKeyCode(), UInt32.max, "超范围值应钳制到 UInt32.max")
+    }
+
+    func testHotkeyModifiersClampsOutOfRangeValue() {
+        UserDefaults.standard.set(-5, forKey: "hotkeyModifiers")
+        XCTAssertNoThrow(EasyLaunchPadStore.loadHotkeyModifiers())
+        XCTAssertEqual(EasyLaunchPadStore.loadHotkeyModifiers(), 0)
+    }
+
+    // MARK: - 图标尺寸
+
+    /// 键缺失时必须回落到 medium，不能因为 rawValue 0 == small 而落到 small。
+    func testIconSizeDefaultIsMediumWhenMissing() {
+        XCTAssertEqual(EasyLaunchPadStore.loadIconSize(), .medium,
+                       "首次启动的默认尺寸是 medium，不是 small")
+        XCTAssertEqual(IconSizeLevel.small.rawValue, 0,
+                       "前提：small 的 rawValue 是 0，与 integer(forKey:) 的缺省返回值撞车")
+    }
+
+    func testIconSizeRoundTrip() {
+        for level in IconSizeLevel.allCases {
+            EasyLaunchPadStore.saveIconSize(level)
+            XCTAssertEqual(EasyLaunchPadStore.loadIconSize(), level, "\(level.title) 应原样读回")
+        }
+    }
+
+    /// 越界的原始值回落到默认，不崩溃。
+    func testIconSizeInvalidRawValueFallsBack() {
+        UserDefaults.standard.set(99, forKey: "iconSize")
+        XCTAssertEqual(EasyLaunchPadStore.loadIconSize(), .medium)
+    }
+
+    // MARK: - 隐藏记录
+
+    func testHiddenAppsRoundTrip() {
+        let url = URL(fileURLWithPath: "/Applications/Example.app")
+        let records = [
+            HiddenAppRecord(id: "com.example.a", name: "示例 A", url: url),
+            HiddenAppRecord(id: "com.example.b", name: "示例 B", url: nil),
+        ]
+        EasyLaunchPadStore.saveHiddenApps(records)
+        XCTAssertEqual(EasyLaunchPadStore.loadHiddenApps(), records)
+    }
+
+    func testHiddenAppsEmptyWhenMissing() {
+        XCTAssertEqual(EasyLaunchPadStore.loadHiddenApps(), [])
+    }
+
+    // MARK: - 应用顺序
+
+    func testAppOrderRoundTrip() {
+        let ids = ["com.example.c", "com.example.a", "com.example.b"]
+        EasyLaunchPadStore.saveAppOrder(ids)
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrder(), ids)
+    }
+
+    func testAppOrderEmptyWhenMissing() {
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrder(), [])
+    }
+
+    // MARK: - 背景透明度
+
+    func testBackgroundTransparencyDefault() {
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
+    }
+
+    func testBackgroundTransparencyRoundTrip() {
+        EasyLaunchPadStore.saveBackgroundTransparency(0.3)
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.3, accuracy: 0.0001)
+    }
+
+    /// 越界值回落到默认，不把 NaN/负数带进渲染。
+    func testBackgroundTransparencyOutOfRangeFallsBack() {
+        UserDefaults.standard.set(5.0, forKey: "backgroundTransparency")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
+        UserDefaults.standard.set(-1.0, forKey: "backgroundTransparency")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
+    }
+
+    /// 旧版「暗度」值迁移为透明度：dim = 1 - transparency。
+    func testLegacyBackgroundDimMigrates() {
+        UserDefaults.standard.set(0.4, forKey: "backgroundDim")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.6, accuracy: 0.0001,
+                       "旧暗度 0.4 应迁移为透明度 0.6")
+    }
+}

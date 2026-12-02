@@ -28,6 +28,9 @@ struct HotkeyRecorderView: View {
     }
 
     private func beginRecording() {
+        // 防重入：录制中再次点击会覆盖 monitor，旧的永远无法移除，
+        // 那个闭包会一直吞掉后续所有 keyDown 事件。
+        guard !recording else { return }
         recording = true
         hint = nil
         onRecordingChange(true)
@@ -40,8 +43,19 @@ struct HotkeyRecorderView: View {
                 stopRecording()
                 return nil
             }
-            guard modifiers != 0 || HotkeyFormatter.functionKeys.contains(Int(event.keyCode)) else {
+            // 只按 ⇧ 的字母/数字键不合法：Carbon 会把 ⇧A 全局占用，
+            // 导致所有 App 里都无法输入大写 A。
+            // 要求至少一个非 shift 修饰键，或纯功能键。
+            let hasCommandLike = modifiers & UInt32(cmdKey | optionKey | controlKey) != 0
+            let isFunctionKey = HotkeyFormatter.functionKeys.contains(Int(event.keyCode))
+            guard hasCommandLike || (modifiers == 0 && isFunctionKey) else {
                 showInvalidHint()
+                return nil
+            }
+            // 键名不可读的键位（如 kVK_ANSI_Semicolon）无法在界面上确认，
+            // 允许设置只会让用户不知道自己绑了什么。
+            guard HotkeyFormatter.hasReadableName(keyCode: keyCode) else {
+                showInvalidHint("这个键不支持，请换一个")
                 return nil
             }
             settings.hotkeyKeyCode = keyCode
@@ -60,10 +74,12 @@ struct HotkeyRecorderView: View {
         return mods
     }
 
-    private func showInvalidHint() {
-        hint = "需要 ⌘⌥⌃⇧ 或功能键"
+    private func showInvalidHint(_ message: String = "需要 ⌘⌥⌃ 或功能键") {
+        hint = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            if !recording {
+            // 无条件清空：之前写成 `if !recording`，而这条提示恰恰是在
+            // 录制中弹出的，条件永远不成立，红字会一直挂着。
+            if hint == message {
                 hint = nil
             }
         }

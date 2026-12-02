@@ -29,6 +29,8 @@ struct GridPagesView: View {
     let onDragEnd: (AppItem, CGPoint) -> Void
     let onSelect: (AppItem) -> Void
     let onBadge: (AppItem) -> Void
+    /// 右键菜单动作工厂；为 nil 时不提供右键菜单。
+    let contextActions: ((AppItem) -> IconContextActions)?
 
     var body: some View {
         GeometryReader { geo in
@@ -53,10 +55,18 @@ struct GridPagesView: View {
                         onDragEnd: onDragEnd,
                         selectedIndex: selection.pageIndex == index ? selection.itemIndex : nil,
                         onSelect: onSelect,
-                        onBadge: onBadge
+                        onBadge: onBadge,
+                        contextActions: contextActions
                     )
-                    // 所有页面同宽同高、内容顶部对齐，保证页间布局一致
+                    // 所有页面同宽同高、内容顶部对齐，保证页间布局一致。
+                    // 页面必须裁剪：行数按 tileHeight 估算，实际内容可能比容器高，
+                    // 不裁剪时溢出的图块会画到下方页码区并抢走那里的点击。
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+                    .clipped()
+                    // 被拖图块所在的页面整体提层，跨页拖拽时不会被相邻页盖住
+                    .zIndex(dragAppID.map { id in
+                        page.contains(where: { $0.id == id }) ? 1 : 0
+                    } ?? 0)
                 }
             }
             .offset(x: -CGFloat(selection.pageIndex) * geo.size.width)
@@ -86,6 +96,7 @@ struct GridPageView: View {
     let selectedIndex: Int?
     let onSelect: (AppItem) -> Void
     let onBadge: (AppItem) -> Void
+    let contextActions: ((AppItem) -> IconContextActions)?
 
     private var geometry: GridGeometry {
         GridGeometry(
@@ -117,6 +128,7 @@ struct GridPageView: View {
                     animationEnabled: animationEnabled,
                     action: { onSelect(app) },
                     onBadge: { onBadge(app) },
+                    contextActions: contextActions?(app),
                     dragSpaceName: dragEnabled ? spaceName : nil,
                     isDragged: dragAppID == app.id,
                     reportsGridOrigin: index == 0,

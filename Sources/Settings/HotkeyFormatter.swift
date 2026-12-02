@@ -27,6 +27,24 @@ enum HotkeyFormatter {
             (kVK_ANSI_0, "0"), (kVK_ANSI_1, "1"), (kVK_ANSI_2, "2"), (kVK_ANSI_3, "3"),
             (kVK_ANSI_4, "4"), (kVK_ANSI_5, "5"), (kVK_ANSI_6, "6"), (kVK_ANSI_7, "7"),
             (kVK_ANSI_8, "8"), (kVK_ANSI_9, "9"),
+            // 标点键：⌘, / ⌘. / ⌘/ 是极常见的组合，
+            // 缺映射时界面会退化成 "Key 43"，用户无法确认自己录了什么。
+            (kVK_ANSI_Minus, "-"), (kVK_ANSI_Equal, "="),
+            (kVK_ANSI_Comma, ","), (kVK_ANSI_Period, "."),
+            (kVK_ANSI_Slash, "/"), (kVK_ANSI_Backslash, "\\"),
+            (kVK_ANSI_Semicolon, ";"), (kVK_ANSI_Quote, "'"),
+            (kVK_ANSI_LeftBracket, "["), (kVK_ANSI_RightBracket, "]"),
+            (kVK_ANSI_Grave, "`"),
+            // 小键盘
+            (kVK_ANSI_Keypad0, "Num 0"), (kVK_ANSI_Keypad1, "Num 1"),
+            (kVK_ANSI_Keypad2, "Num 2"), (kVK_ANSI_Keypad3, "Num 3"),
+            (kVK_ANSI_Keypad4, "Num 4"), (kVK_ANSI_Keypad5, "Num 5"),
+            (kVK_ANSI_Keypad6, "Num 6"), (kVK_ANSI_Keypad7, "Num 7"),
+            (kVK_ANSI_Keypad8, "Num 8"), (kVK_ANSI_Keypad9, "Num 9"),
+            (kVK_ANSI_KeypadDecimal, "Num ."), (kVK_ANSI_KeypadPlus, "Num +"),
+            (kVK_ANSI_KeypadMinus, "Num -"), (kVK_ANSI_KeypadMultiply, "Num *"),
+            (kVK_ANSI_KeypadDivide, "Num /"), (kVK_ANSI_KeypadEnter, "Num Enter"),
+            (kVK_ANSI_KeypadEquals, "Num ="), (kVK_ANSI_KeypadClear, "Num Clear"),
         ]
         for (code, name) in letters {
             map[Int(code)] = name
@@ -44,12 +62,26 @@ enum HotkeyFormatter {
         keyNames[Int(keyCode)] ?? "Key \(keyCode)"
     }
 
+    /// 键位是否有可读名称。用于录制时拒绝界面无法展示的键，
+    /// 否则用户会看到 "Key 41" 这种无法确认的占位文本。
+    static func hasReadableName(keyCode: UInt32) -> Bool {
+        keyNames[Int(keyCode)] != nil
+    }
+
+    /// 只保留本应用认识的修饰位。
+    /// 存储里可能残留 alphaLock / fn 等高位，注册时 Carbon 会按完整位注册，
+    /// 而显示只渲染四类修饰键，导致「显示的组合」与「真实注册的组合」不一致。
+    static func knownModifiers(_ modifiers: UInt32) -> UInt32 {
+        modifiers & UInt32(cmdKey | shiftKey | optionKey | controlKey)
+    }
+
     static func modifiersText(_ modifiers: UInt32) -> String {
+        let known = knownModifiers(modifiers)
         var out = ""
-        if modifiers & UInt32(controlKey) != 0 { out += "⌃" }
-        if modifiers & UInt32(optionKey) != 0 { out += "⌥" }
-        if modifiers & UInt32(shiftKey) != 0 { out += "⇧" }
-        if modifiers & UInt32(cmdKey) != 0 { out += "⌘" }
+        if known & UInt32(controlKey) != 0 { out += "⌃" }
+        if known & UInt32(optionKey) != 0 { out += "⌥" }
+        if known & UInt32(shiftKey) != 0 { out += "⇧" }
+        if known & UInt32(cmdKey) != 0 { out += "⌘" }
         return out
     }
 

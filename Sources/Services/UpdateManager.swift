@@ -23,6 +23,9 @@ final class UpdateManager: ObservableObject {
     private let installer = UpdateInstaller.shared
     private var timer: Timer?
     private var checkTask: Task<Void, Never>?
+    /// 当前下载的标识：进度回调与安装流程只在标识一致时写入状态，
+    /// 避免上一轮迟到的回调污染新一轮进度。
+    private var downloadToken: UUID?
 
     var currentVersion: Version {
         Version(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0") ?? Version(major: 0, minor: 0, patch: 0)
@@ -43,24 +46,34 @@ final class UpdateManager: ObservableObject {
     }
 
     func checkForUpdates(silent: Bool = false) {
-        guard state != .checking else { return }
+        // 下载/安装期间不允许被检查覆盖状态，否则进度会被冲掉
+        switch state {
+        case .checking, .downloading, .installing:
+            return
+        default:
+            break
+        }
         checkTask?.cancel()
         state = .checking
         checkTask = Task { [weak self] in
             guard let self else { return }
             do {
                 let release = try await self.checker.fetchLatest()
+                guard !Task.isCancelled else { return }
                 self.lastCheckedAt = Date()
                 if release.version > self.currentVersion {
                     self.state = .updateAvailable(release)
                 } else {
                     self.state = .upToDate
                 }
+            } catch is CancellationError {
+                return
             } catch {
-                self.state = .failed(error.localizedDescription)
                 if silent {
-                    // 静默检查失败不打扰用户，回到空闲态
-                    self.state = .idle
+                    // 静默检查失败不打扰用户；只在仍处于检查态时回落，避免冲掉待办状态
+                    if case .checking = self.state { self.state = .idle }
+                } else {
+                    self.state = .failed(error.localizedDescription)
                 }
             }
         }
@@ -77,25 +90,37 @@ final class UpdateManager: ObservableObject {
     }
 
     func downloadAndInstall(_ release: ReleaseInfo) {
+        // 防重入：菜单栏与设置页可同时触发，两个流程会同时替换同一个 bundle
+        switch state {
+        case .downloading, .installing:
+            return
+        default:
+            break
+        }
         guard installer.isUpdatable else {
             state = .failed("应用需安装在 /Applications 等可写位置才能自动更新")
             return
         }
         state = .downloading(release)
         downloadProgress = 0
+        let token = UUID()
+        downloadToken = token
         Task { [weak self] in
             guard let self else { return }
             do {
                 let dmg = try await self.installer.download(release) { [weak self] fraction in
                     Task { @MainActor [weak self] in
-                        self?.downloadProgress = min(max(fraction, 0), 1)
+                        guard let self, self.downloadToken == token else { return }
+                        self.downloadProgress = min(max(fraction, 0), 1)
                     }
                 }
+                guard self.downloadToken == token else { return }
                 self.downloadProgress = 1
                 self.state = .installing(release)
                 try self.installer.install(from: dmg)
                 self.installer.relaunch()
             } catch {
+                guard self.downloadToken == token else { return }
                 self.state = .failed(error.localizedDescription)
             }
         }

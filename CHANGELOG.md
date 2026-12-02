@@ -2,6 +2,47 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.6.0] - 2026-12
+
+### Summary / 摘要
+
+Icons now respond only where they are actually drawn, right-click opens a real context menu, and the "damaged app" first-launch problem is solved without a Developer ID. / 图标只在真正画出来的地方响应点击，右键弹出可用菜单，「应用已损坏」的首次启动问题在没有开发者账号的前提下解决。
+
+### 新增 / Added
+
+- **图标右键菜单**：打开 / 在访达中显示 / 固定到程序坞（已在程序坞时显示「从程序坞移除」）/ 从 EasyLaunchPad 隐藏 / 移到废纸篓。程序坞状态每次右键时实时读取，用户手动改过程序坞也准确 / Right-click context menu on every icon: Open, Show in Finder, Pin to Dock (or Remove from Dock when already pinned), Hide, Move to Trash
+- **DMG 内置安装助手**（`安装助手.command`）：绕过浏览器下载带来的隔离属性，一步完成安装 / An installer command ships inside the DMG and strips the quarantine attribute in one step
+
+### 修复 / Fixed
+
+- **图标点击区域比图标本身大**：图块留白（图标两侧各 16–32pt、图标上方与名称下方）也会响应点击，点相邻图块的缝隙可能误开应用。命中区改为「图标 + 名称」的并集，只外扩 2pt；实测命中面积从占图块 100% 降到 66–82% / Clickable area no longer covers the whole tile: the icon-plus-label union is used instead, so padding and the gaps between tiles no longer launch apps (hit area drops from 100% of the tile to 66–82%)
+- **首次启动提示「已损坏」或「无法验证」**：ad-hoc 签名 + 隔离属性必然被 Gatekeeper 拒绝。应用在每次成功启动后自行清除该属性，自动更新替换新包后同样清除；DMG 附带安装助手、curl 脚本与 Homebrew cask 三条路径都会清掉 / First launch no longer reports "damaged": the app strips the quarantine attribute after each successful launch and after replacing its bundle during an auto-update; the DMG installer, curl script and Homebrew cask all clear it too
+- **自动更新回滚会删掉用户的应用**：回滚时先删备份再尝试移回，备份已不存在，旧包无法恢复。改为先清理目标再移回备份 / Auto-update rollback no longer deletes the installed app: it clears the target before restoring the backup instead of deleting the backup first
+- **自动更新替换后的新包带着隔离属性**：从挂载的 DMG 复制会继承该属性，下次启动即被拦。替换完成后立即清除 / The bundle installed by an auto-update no longer inherits the quarantine attribute from the mounted DMG
+- **自动更新的应用路径被拼进 `sh -c`**：路径含引号或 `$()` 时会被当成命令执行。改为位置参数传递 / The relaunch path is passed as a positional argument instead of being interpolated into `sh -c`
+- **勾选过「登录时自动启动」后手动启动不再弹出启动器**：之前用用户偏好判断启动来源。改为读取真实登录时间，登录后 120 秒内算登录项启动 / Manually launching no longer skips the launcher after "Open at login" was ever enabled: the launch origin is now derived from the actual console login time (within 120 s counts as a login item)
+- **热键 ⌘A 被回退成 F4**：`kVK_ANSI_A == 0` 是合法键码，旧逻辑用 `> 0` 判断是否已配置。改为判断键是否存在 / ⌘A is no longer rewritten to F4: key code 0 is valid, so presence of the key is checked instead of its value
+- **首次启动图标尺寸是「小」而不是「中」**：`small` 的 rawValue 是 0，与「键缺失时返回 0」撞车 / The default icon size is now Medium on first launch instead of Small
+- **目录刷新期间再次刷新会并发扫描**：两次扫描完成顺序不定，旧结果可能覆盖新状态（刚隐藏的应用重新出现）/ Directory refreshes no longer run concurrently, so a stale scan can no longer resurrect a just-hidden app
+- **应用升级/改名后界面不更新**：相等性只比 id，内容变化被判为未变化 / App upgrades and renames now refresh the grid: equality compares name and URL, not just the id
+- **搜索态下目录变化会冲掉搜索结果** / A directory change during search no longer resets the filtered grid
+- **窗口淡出动画期间再次呼出会被旧回调隐藏**：留下「isVisible 为真但窗口不可见」的坏状态 / Re-showing during the fade-out no longer leaves the controller thinking the window is visible while it is not
+- **在其他窗口按 Option 会让启动器一打开就抖动** / Pressing Option in another window no longer puts the launcher into delete mode
+- **版本号解析**：`V1.2.3`、`1.2.3-beta.1`、`1.2.x` 的处理错误会导致漏更新或误报新版 / Version parsing now handles an uppercase `V` prefix and drops prerelease/build metadata, and rejects non-numeric segments instead of silently defaulting them to 0
+- **更新资产缺 `digest` 时报「未找到 DMG」**：错误信息误导，且这类版本永远无法更新 / A release asset without a `digest` now reports a specific error instead of the misleading "no DMG asset"
+- **更新状态机可重入**：下载/安装期间点「检查更新」会冲掉进度；重复点「下载并安装」会并发替换同一个包 / The update state machine is no longer re-entrant: checking during download/install and duplicate install requests are both rejected
+- **快捷键录制期间热键被重新注册** / The global hotkey stays unregistered while the recorder is active
+- **快捷键录制器重复点击泄漏事件监听** / Clicking the recorder twice no longer leaks an event monitor that swallows keystrokes
+- **非法快捷键提示不消失** / The invalid-hotkey hint now clears itself
+- **⌘, ⌘. ⌘/ 等标点键显示成 `Key 43`** / Punctuation and keypad keys now display readable names
+- **只按 ⇧ 的字母键可被注册**：会全局占用 ⇧A，导致所有应用无法输入大写 A / Shift-only letter combinations are rejected; registering ⇧A would block typing uppercase A system-wide
+
+### 变更 / Changed
+
+- 打 DMG 时固定 ad-hoc 签名并校验签名完整性，签名不完整直接失败，避免发出「装好必定报已损坏」的包 / The DMG script now pins ad-hoc signing and verifies signature integrity, failing the build rather than shipping a bundle that will always report "damaged"
+- 目录监控增加幂等保护与停止入口，文件描述符不再泄漏 / Directory monitoring is idempotent and can be stopped; descriptors no longer leak
+
+
 ## [2.5.3] - 2026-09
 
 ### Summary / 摘要

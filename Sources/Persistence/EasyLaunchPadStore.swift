@@ -76,18 +76,30 @@ enum EasyLaunchPadStore {
 
     // MARK: - Settings
 
+    /// 读取热键键码。
+    ///
+    /// 不能用 `value > 0` 判断「是否已配置」：`kVK_ANSI_A == 0` 是合法键码，
+    /// 用户录 ⌘A 后会被当成未设置而回退到 F4。
+    /// `UInt32(...)` 直接转换遇到负数或超范围值会 trap，用 `clamping` 兜住
+    /// ——UserDefaults 属于可被 `defaults write` 改写的不可信输入。
     static func loadHotkeyKeyCode() -> UInt32 {
-        let value = defaults.integer(forKey: Key.hotkeyKeyCode)
-        return value > 0 ? UInt32(value) : UInt32(kVK_F4)
+        guard let value = defaults.object(forKey: Key.hotkeyKeyCode) as? Int else {
+            return UInt32(kVK_F4)
+        }
+        return UInt32(clamping: value)
     }
 
+    /// 热键成对写入：键码与修饰键必须同时生效。
+    /// 分开写会留下「新键码 + 旧修饰键」的中间态，进程恰好退出时用户会得到
+    /// 一个自己从未设置过的热键。
     static func saveHotkey(keyCode: UInt32, modifiers: UInt32) {
         defaults.set(Int(keyCode), forKey: Key.hotkeyKeyCode)
         defaults.set(Int(modifiers), forKey: Key.hotkeyModifiers)
     }
 
     static func loadHotkeyModifiers() -> UInt32 {
-        UInt32(defaults.integer(forKey: Key.hotkeyModifiers))
+        guard let value = defaults.object(forKey: Key.hotkeyModifiers) as? Int else { return 0 }
+        return UInt32(clamping: value)
     }
 
     static func loadSwipeEnabled() -> Bool {
@@ -116,8 +128,12 @@ enum EasyLaunchPadStore {
         defaults.set(enabled, forKey: Key.autoStart)
     }
 
+    /// 读取图标尺寸。
+    /// `small` 的 rawValue 是 0，与「键不存在时 integer() 返回 0」撞车，
+    /// 必须先判断键是否存在，否则首次启动会落到 `.small` 而不是默认 `.medium`。
     static func loadIconSize() -> IconSizeLevel {
-        IconSizeLevel(rawValue: defaults.integer(forKey: Key.iconSize)) ?? .medium
+        guard defaults.object(forKey: Key.iconSize) != nil else { return .fallback }
+        return IconSizeLevel(rawValue: defaults.integer(forKey: Key.iconSize)) ?? .fallback
     }
 
     static func saveIconSize(_ level: IconSizeLevel) {

@@ -25,6 +25,26 @@ final class EasyLaunchPadController: ObservableObject {
     /// Set by the content view to handle trackpad gestures. Return true to consume the event.
     var gestureHandler: ((NSEvent) -> Bool)?
 
+    /// 当前注册 handler 的视图标识。
+    /// show() 会换掉 contentView，旧视图的 onDisappear 不保证早于新视图的
+    /// onAppear 执行；不带标识地清空会把刚注册的 handler 抹掉，
+    /// 导致本次显示期间键盘与手势全部失效。
+    private(set) var handlerOwner: UUID?
+
+    func setHandlers(owner: UUID, key: @escaping (NSEvent) -> Bool, gesture: @escaping (NSEvent) -> Bool) {
+        handlerOwner = owner
+        keyHandler = key
+        gestureHandler = gesture
+    }
+
+    /// 只在调用方仍是当前 handler 所有者时才清空。
+    func clearHandlers(owner: UUID) {
+        guard handlerOwner == owner else { return }
+        handlerOwner = nil
+        keyHandler = nil
+        gestureHandler = nil
+    }
+
     @Published private(set) var gridLayout = GridLayout(columns: 10, rows: 6)
 
     func attachCatalog(_ catalog: AppCatalog) {
@@ -51,6 +71,9 @@ final class EasyLaunchPadController: ObservableObject {
         let target = Self.targetScreen()
         currentScreen = target
         recomputeGridLayout()
+        // 每次显示都从「非删除模式」开始：Option 键可能在上次隐藏后
+        // 于其他窗口被按下，残留的 true 会让图标一打开就抖动。
+        deleteMode = false
 
         NSApp.activate(ignoringOtherApps: true)
 
@@ -93,7 +116,11 @@ final class EasyLaunchPadController: ObservableObject {
             context.timingFunction = CAMediaTimingFunction(name: .easeIn)
             window.animator().alphaValue = 0
         } completionHandler: { [weak self] in
-            self?.hideWindow()
+            // 动画期间用户可能再次呼出（hide → show）。
+            // 此时这个旧回调必须失效，否则会把刚显示出来的窗口 orderOut 掉，
+            // 留下「isVisible 为 true 但窗口不可见、内容已清空」的坏状态。
+            guard let self, !self.isVisible else { return }
+            self.hideWindow()
         }
     }
 
@@ -142,7 +169,15 @@ final class EasyLaunchPadController: ObservableObject {
             return event
         }
         flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
-            self?.deleteMode = event.modifierFlags.contains(.option)
+            guard let self else { return event }
+            // 只在启动器自身可见且为 key window 时跟踪 Option：
+            // 否则在设置窗口里按 Option 也会把 deleteMode 置为 true，
+            // 下次呼出启动器时图标会莫名抖动、显示删除徽标。
+            guard self.isVisible, self.window?.isKeyWindow == true else {
+                if self.deleteMode { self.deleteMode = false }
+                return event
+            }
+            self.deleteMode = event.modifierFlags.contains(.option)
             return event
         }
         gestureMonitor = NSEvent.addLocalMonitorForEvents(matching: [.swipe, .magnify, .scrollWheel]) { [weak self] event in
@@ -158,5 +193,14 @@ final class EasyLaunchPadController: ObservableObject {
         window?.orderOut(nil)
         deleteMode = false
         window?.contentView = nil
+    }
+
+    /// 释放事件监视器。
+    /// 本地监视器会拦截整个进程的 keyDown/flagsChanged/scrollWheel，
+    /// 不显式移除就会随实例一直累积。
+    deinit {
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        if let gestureMonitor { NSEvent.removeMonitor(gestureMonitor) }
     }
 }

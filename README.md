@@ -82,23 +82,48 @@ Press **F4** (or your custom hotkey) to open the launcher.
 | Switch pages | Left/Right arrows / two-finger swipe / scroll wheel (debounced) |
 | Search | Just type (no need to click the field) / Cmd+F to focus |
 | Delete mode | Hold Option → icons jiggle → click × → Hide or Move to Trash |
+| Context menu | Right-click an icon → Open / Show in Finder / Pin to Dock / Hide / Move to Trash |
 | Dismiss | Esc / click on empty space |
 
 ## Troubleshooting
 
 ### "Apple cannot verify EasyLaunchPad is free of malware"
 
-The app is not notarized yet (requires a Developer ID certificate), so Gatekeeper may block the first launch. To open it:
+The app is **ad-hoc signed** (no Apple Developer account). Gatekeeper refuses to launch an app
+that is both quarantined and not Developer ID signed — that is what produces
+**"EasyLaunchPad is damaged"** or **"Apple cannot check it for malicious software"**.
+The message depends only on the `com.apple.quarantine` attribute, not on the code.
+DMGs downloaded by a browser and any `.app` dragged out of them carry that attribute,
+so "drag the icon into Applications" always fails without a Developer ID.
 
-1. **Right-click** (or Control-click) **EasyLaunchPad** in the Applications folder → select **Open** → click **Open** in the dialog.
-2. Or open **System Settings → Privacy & Security** → click **Open Anyway** next to the app.
-3. Or remove the quarantine flag from the terminal:
+**Install with one of these instead — each strips the quarantine attribute:**
 
+1. **Installer inside the DMG**: open the DMG, then right-click (or Control-click)
+   `安装助手.command` → **Open**. It installs to `/Applications` and clears the attribute.
+2. **One terminal command**:
    ```bash
-   xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
+   curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+   ```
+3. **Homebrew** (the cask declares `quarantine false`, so it is unaffected):
+   ```bash
+   brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad
+   brew install --cask easylaunchpad
    ```
 
-> Homebrew installs (`brew install --cask easylaunchpad`) are not affected.
+**Already installed and blocked?**
+
+```bash
+xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
+```
+
+The app also clears the attribute itself after every successful launch (`QuarantineService`),
+and after replacing its bundle during an auto-update (`UpdateInstaller`), so only the very
+first launch needs this.
+
+**Why not a self-signed certificate?** A self-signed cert is not trusted on anyone else's
+machine, so Gatekeeper still refuses — and it adds a new failure mode when the certificate
+expires. Ad-hoc signing plus stripping quarantine at install time is the most robust option
+without a paid developer account.
 
 ## Build from Source
 

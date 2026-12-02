@@ -14,8 +14,14 @@ final class AppState: ObservableObject {
     lazy var updateManager = UpdateManager()
     private var shortcuts: ShortcutManager?
     private var cancellables: Set<AnyCancellable> = []
+    /// 快捷键录制中：此期间不重新注册全局热键。
+    private var isHotkeyPaused = false
 
     init() {
+        // 先写入扫描配置再触发刷新：refresh 内部用 Task 延后执行，
+        // 顺序颠倒时一旦 refresh 变成同步就会用默认值扫描 /System/Applications，
+        // 「显示系统应用」关闭会失效。
+        catalog.includeSystemApps = settings.showSystemApps
         catalog.refresh()
         catalog.startMonitoring()
         if settings.autoCheckUpdates {
@@ -33,7 +39,6 @@ final class AppState: ObservableObject {
             .store(in: &cancellables)
         controller.attachCatalog(catalog)
         controller.attachSettings(settings)
-        catalog.includeSystemApps = settings.showSystemApps
         settings.$showSystemApps
             .sink { [weak self] enabled in
                 guard let self else { return }
@@ -50,6 +55,10 @@ final class AppState: ObservableObject {
             .dropFirst()
             .sink { [weak self] keyCode, modifiers in
                 guard let self else { return }
+                // 录制期间暂停热键：HotkeyRecorderView 先写 keyCode 再写 modifiers，
+                // 会触发两次这里。没有这个标记，暂停刚生效就被重新注册回去，
+                // 录制中按下的键会被全局热键吞掉。
+                guard !self.isHotkeyPaused else { return }
                 self.settings.hotkeyConflict = !(self.shortcuts?.register(keyCode: keyCode, modifiers: modifiers) ?? true)
             }
             .store(in: &cancellables)
@@ -67,7 +76,11 @@ final class AppState: ObservableObject {
     }
 
     /// 快捷键录制期间暂停全局热键，避免录制 F 键时触发 EasyLaunchPad。
+    /// 暂停状态必须记下来：热键的两项设置是分开写的，订阅会连触发两次，
+    /// 不记录就会在暂停期间又把热键注册回去。
     func setHotkeyPaused(_ paused: Bool) {
+        guard paused != isHotkeyPaused else { return }
+        isHotkeyPaused = paused
         if paused {
             shortcuts?.unregister()
         } else {

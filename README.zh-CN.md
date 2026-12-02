@@ -82,23 +82,46 @@ curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main
 | 切换页面 | 左右方向键 / 两指滑动 / 滚轮（带档位防抖） |
 | 搜索 | 直接输入文字（无需点击搜索框）/ Cmd+F 聚焦 |
 | 删除模式 | 按住 Option → 图标抖动 → 点击 × → 隐藏或移入废纸篓 |
+| 右键菜单 | 右键点击图标 → 打开 / 在访达中显示 / 固定到程序坞 / 隐藏 / 移到废纸篓 |
 | 关闭 | Esc / 点击空白区域 |
 
 ## 故障排查
 
-### 「Apple 无法检查 EasyLaunchPad 是否包含恶意软件」
+### 「已损坏，无法打开」/「Apple 无法检查是否包含恶意软件」
 
-应用暂未公证（需要 Developer ID 证书），Gatekeeper 可能在首次打开时拦截。解决方法任选其一：
+这两种提示与代码无关，只取决于包上是否带**隔离属性**（`com.apple.quarantine`）。
 
-1. 在「应用程序」文件夹中**右键点击**（或按住 Control 点击）EasyLaunchPad → 选择**打开** → 在弹窗中点击**打开**
-2. 或前往**系统设置 → 隐私与安全性** → 在应用旁点击**仍要打开**
-3. 或在终端移除隔离属性：
+本应用用 ad-hoc 签名（没有 Apple 开发者账号）。macOS 的 Gatekeeper 对
+「带隔离属性 + 非 Developer ID 签名」的应用一律拒绝启动；签名被改动过则提示
+「已损坏」。浏览器下载的 DMG、以及从 DMG 里拖出来的 `.app` 都会带隔离属性，
+所以「双击 DMG 拖进应用程序」这条路在没有开发者账号时必然被拦，且点「打开」无效。
 
+**推荐安装方式（任选其一，都会自动清掉隔离属性）**
+
+1. **DMG 里的安装助手**：双击打开 DMG 后，右键（或按住 Control 点击）
+   `安装助手.command` → 选择「打开」。它会安装到 `/Applications` 并清除隔离属性。
+2. **终端一行命令**：
    ```bash
-   xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
+   curl -fsSL https://raw.githubusercontent.com/NonchalantLudens/EasyLaunchPad/main/scripts/install.sh | bash
+   ```
+3. **Homebrew**（cask 已声明 `quarantine false`，不受影响）：
+   ```bash
+   brew tap NonchalantLudens/EasyLaunchPad https://github.com/NonchalantLudens/EasyLaunchPad
+   brew install --cask easylaunchpad
    ```
 
-> 通过 Homebrew 安装（`brew install --cask easylaunchpad`）不受影响。
+**已经装好但被拦下时**
+
+```bash
+xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
+```
+
+应用自身也会在每次成功启动后清除该属性（`QuarantineService`），
+自动更新替换新包后同样会清（`UpdateInstaller`），所以只需处理第一次启动。
+
+**为什么不换成自签名证书**：自签名证书在别人机器上不受信任，
+Gatekeeper 一样拒绝，且会引入「证书过期后应用打不开」的新问题。
+ad-hoc + 安装时清隔离属性是当前条件下最稳的做法。
 
 ## 从源码构建
 

@@ -13,6 +13,7 @@ struct EasyLaunchPadView: View {
     @State private var pages: [[AppItem]] = []
     @State private var searchText = ""
     @State private var pendingActionApp: AppItem?
+    @State private var pinnedIDs: Set<String> = []
     @State private var pinchScale: CGFloat = 1
     @State private var pinchAccum: CGFloat = 0
     @State private var swipeDelta: CGFloat = 0
@@ -25,11 +26,20 @@ struct EasyLaunchPadView: View {
     @State private var pendingFlipDirection: GridDirection?
     @State private var lastDragEnd = Date.distantPast
     @FocusState private var searchFocused: Bool
+    /// 视图标识：用于在 onDisappear 时确认自己仍是当前 handler 所有者。
+    @State private var viewID = UUID()
 
     private var filteredApps: [AppItem] {
+        filtered(catalog.apps)
+    }
+
+    /// 按当前搜索词过滤给定列表。
+    /// 单独抽出来是因为 `catalog.$apps` 在 willSet 时发布，
+    /// 收到回调时 `catalog.apps` 还是旧值，必须对传入的新值过滤。
+    private func filtered(_ apps: [AppItem]) -> [AppItem] {
         let query = searchText.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return catalog.apps }
-        return catalog.apps.filter { $0.name.localizedCaseInsensitiveContains(query) }
+        guard !query.isEmpty else { return apps }
+        return apps.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
     /// 背景模糊强度与透明度直接对应：透明度 100% 时零模糊、桌面原样透出。
@@ -81,7 +91,8 @@ struct EasyLaunchPadView: View {
                     onDragMove: handleDragMove,
                     onDragEnd: handleDragEnd,
                     onSelect: open,
-                    onBadge: { pendingActionApp = $0 }
+                    onBadge: { pendingActionApp = $0 },
+                    contextActions: contextActions(for:)
                 )
                 .frame(maxHeight: .infinity)
                 Spacer()
@@ -110,19 +121,19 @@ struct EasyLaunchPadView: View {
         }
         .onAppear {
             rebuildPages()
-            controller.keyHandler = { event in
-                handleKey(event)
-            }
-            controller.gestureHandler = { event in
-                handleGesture(event)
-            }
+            refreshPinnedState()
+            syncJiggleTimer(enabled: controller.deleteMode)
+            controller.setHandlers(
+                owner: viewID,
+                key: { handleKey($0) },
+                gesture: { handleGesture($0) }
+            )
             withAnimation(.easeOut(duration: 0.2)) {
                 appeared = true
             }
         }
         .onDisappear {
-            controller.keyHandler = nil
-            controller.gestureHandler = nil
+            controller.clearHandlers(owner: viewID)
             jiggleTimer?.invalidate()
             jiggleTimer = nil
             pageFlipWork?.cancel()
@@ -132,24 +143,18 @@ struct EasyLaunchPadView: View {
             reorderList = nil
         }
         .onChange(of: controller.deleteMode) { _, enabled in
-            jiggleTimer?.invalidate()
-            jiggleTimer = nil
-            jigglePhase = 0
-            if enabled {
-                // 20fps 抖动驱动，降低全网格重渲染开销
-                jiggleTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
-                    jigglePhase += 0.7
-                }
-            }
+            syncJiggleTimer(enabled: enabled)
         }
         .onReceive(catalog.$apps) { apps in
             // 拖拽进行中不响应外部刷新，避免打断拖拽中的临时顺序
             guard dragAppID == nil else { return }
             // @Published 在 willSet 发布：此时 catalog.apps 仍是旧值，
-            // 必须用传入的新值重建页面；withAnimation 让其余图标滑动补位
+            // 必须用传入的新值重建页面；withAnimation 让其余图标滑动补位。
+            // 搜索态下要先按当前搜索词过滤，否则目录刷新会把搜索结果冲掉。
             withAnimation(.easeInOut(duration: 0.25)) {
-                rebuildPages(apps: apps)
+                rebuildPages(apps: filtered(apps))
             }
+            refreshPinnedState()
         }
         .onReceive(controller.$gridLayout) { _ in
             withAnimation(.easeInOut(duration: 0.25)) {
@@ -187,6 +192,56 @@ struct EasyLaunchPadView: View {
             catalog.removeManual(url)
             catalog.markTrashed(app)
         }
+    }
+
+    /// 抖动驱动与 deleteMode 对齐。
+    /// 只在 onChange 里创建会漏掉「视图出现时 deleteMode 已为 true」的情况
+    /// （例如按住 Option 时再次呼出启动器），那时图标不会抖。
+    private func syncJiggleTimer(enabled: Bool) {
+        jiggleTimer?.invalidate()
+        jiggleTimer = nil
+        guard enabled else {
+            jigglePhase = 0
+            return
+        }
+        // 20fps 抖动驱动，降低全网格重渲染开销
+        jiggleTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
+            jigglePhase += 0.7
+        }
+    }
+
+    // MARK: - 右键菜单
+    /// 右键菜单动作集合。每次右键现算 `isPinned`，Dock 列表被用户手动改动后仍然准确。
+    private func contextActions(for app: AppItem) -> IconContextActions {
+        IconContextActions(
+            open: { open(app) },
+            showInFinder: {
+                guard let url = app.url else { return }
+                controller.hide()
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            },
+            pinToDock: {
+                guard let url = app.url else { return }
+                if pinnedIDs.contains(app.id) {
+                    DockService.unpin(url)
+                } else {
+                    DockService.pin(url)
+                }
+                refreshPinnedState()
+            },
+            isPinned: pinnedIDs.contains(app.id),
+            hide: { catalog.hide(app) },
+            moveToTrash: { trash(app) }
+        )
+    }
+
+    /// 重建「哪些应用已在程序坞」的集合。Dock 列表由用户随时改动，
+    /// 在面板显示时重算一次即可，不做持续监听。
+    private func refreshPinnedState() {
+        pinnedIDs = Set(catalog.apps.compactMap { app in
+            guard let url = app.url, DockService.isPinned(url) else { return nil }
+            return app.id
+        })
     }
 
     private func rebuildPages(apps: [AppItem]? = nil) {

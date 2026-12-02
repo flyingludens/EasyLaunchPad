@@ -74,13 +74,19 @@ final class UpdateInstaller {
         try fileManager.moveItem(at: target, to: backup)
         do {
             try fileManager.moveItem(at: staging, to: target)
-            try? fileManager.removeItem(at: backup)
-            cleanupLegacyBackups(at: target.deletingLastPathComponent())
         } catch {
-            try? fileManager.removeItem(at: backup)
+            // 回滚：先清掉可能已部分就位的 target，再把备份移回原位。
+            // 顺序不能颠倒——先删备份再移动会让备份凭空消失，旧包无法恢复。
+            try? fileManager.removeItem(at: target)
             try? fileManager.moveItem(at: backup, to: target)
             throw UpdateError.installFailed(error.localizedDescription)
         }
+        // 新包从挂载的 DMG 复制而来，可能带着隔离属性。
+        // 带着它启动会被 Gatekeeper 拦下（「已损坏」/「无法验证」），
+        // 所以替换成功后立刻清掉。
+        QuarantineService.strip(from: target)
+        try? fileManager.removeItem(at: backup)
+        cleanupLegacyBackups(at: target.deletingLastPathComponent())
         return true
     }
 
@@ -104,12 +110,13 @@ final class UpdateInstaller {
     }
 
     /// 退出当前进程并重新启动新版本。
+    /// 不经过 shell：应用路径可能含空格、引号或 `$()`，拼进 `sh -c` 会被当成命令执行。
     func relaunch() {
         let appURL = Bundle.main.bundleURL
-        let script = "sleep 1; open \"\(appURL.path)\""
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/sh")
-        task.arguments = ["-c", script]
+        // 用位置参数把路径交给 open，路径内容不参与脚本解析。
+        task.arguments = ["-c", "sleep 1; open \"$1\"", "elp-relaunch", appURL.path]
         try? task.run()
         NSApp.terminate(nil)
     }
@@ -118,7 +125,7 @@ final class UpdateInstaller {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
         task.arguments = ["detach", "-quiet", mountPoint.path]
-        try? task.run()
+        guard (try? task.run()) != nil else { return }
         task.waitUntilExit()
     }
 }

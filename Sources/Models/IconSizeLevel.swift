@@ -9,6 +9,11 @@ enum IconSizeLevel: Int, CaseIterable, Identifiable {
 
     var id: Int { rawValue }
 
+    /// 未持久化时的默认级别。`small` 的 rawValue 是 0，
+    /// 而 `UserDefaults.integer(forKey:)` 在键缺失时也返回 0，
+    /// 直接 `IconSizeLevel(rawValue:) ?? .medium` 会得到 `.small`，故默认值单独声明。
+    static let fallback: IconSizeLevel = .medium
+
     var title: String {
         switch self {
         case .small: return "小"
@@ -57,6 +62,17 @@ enum IconSizeLevel: Int, CaseIterable, Identifiable {
         }
     }
 
+    /// 名称文本的固定高度（容纳两行 13pt 文本）。
+    /// 与 `IconTileView` 中 `Text` 的 `frame(height:)` 同源，徽标定位复用它。
+    var nameHeight: CGFloat { 34 }
+
+    /// 图标与名称之间的垂直间距。与 `IconTileView` 的 `VStack(spacing:)` 同源。
+    var nameSpacing: CGFloat { 8 }
+
+    /// 命中区域相对图标/名称本体的外扩容差。
+    /// 只外扩几像素保证手感，不让整块图块都成为可点区域。
+    var hitTolerance: CGFloat { 2 }
+
     var spacing: CGFloat {
         switch self {
         case .small: return 24
@@ -71,5 +87,7 @@ enum IconSizeLevel: Int, CaseIterable, Identifiable {
 
     /// 删除徽标相对图块右上角的偏移（对齐图标右上角）。
     var badgeTrailing: CGFloat { max(0, (tileWidth - iconPoint) / 2 - 6) }
-    var badgeTop: CGFloat { max(0, (tileHeight - iconPoint - 42) / 2 - 6) }
+    var badgeTop: CGFloat {
+        max(0, (tileHeight - iconPoint - nameHeight - nameSpacing) / 2 - 6)
+    }
 }

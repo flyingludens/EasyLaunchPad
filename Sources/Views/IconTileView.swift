@@ -35,6 +35,8 @@ struct IconTileView: View {
     let animationEnabled: Bool
     let action: () -> Void
     let onBadge: () -> Void
+    /// 右键菜单动作。为 nil 时不提供右键菜单（如搜索态）。
+    var contextActions: IconContextActions? = nil
 
     // 拖拽排序（未启用时回调为 nil，不参与布局）
     var dragSpaceName: String? = nil
@@ -47,19 +49,16 @@ struct IconTileView: View {
     var onDragEnded: ((CGPoint) -> Void)? = nil
 
     @State private var icon: NSImage?
-    @State private var cachedName: String?
-    @State private var cachedHighlight: String?
-    @State private var cachedAttributed: AttributedString?
     @State private var dragging = false
     /// 指针到图块中心的固定偏移：抓哪算哪，拖动全程保持。
     @State private var grabDelta: CGSize = .zero
     @State private var lastLocation: CGPoint = .zero
     @State private var followOffset: CGSize = .zero
 
+    /// 名称富文本（搜索命中片段加粗高亮）。
+    /// 不缓存：AttributedString 构造开销极小，而把缓存写回 @State 属于
+    /// 「视图更新过程中修改状态」，SwiftUI 会告警并额外触发一次视图失效。
     private var attributedName: AttributedString {
-        if let cachedAttributed, cachedName == app.name, cachedHighlight == highlight {
-            return cachedAttributed
-        }
         var result = AttributedString(app.name)
         result.font = .system(size: 13, weight: .medium)
         result.foregroundColor = .white
@@ -67,16 +66,20 @@ struct IconTileView: View {
             result[range].font = .system(size: 13, weight: .bold)
             result[range].backgroundColor = .white.opacity(0.25)
         }
-        cachedAttributed = result
-        cachedName = app.name
-        cachedHighlight = highlight
         return result
+    }
+
+    /// 命中区域：图标方框 + 名称文本的并集，外扩 `hitTolerance`。
+    /// 图块本身（含名称两侧留白与图标上下的空白）不参与命中，
+    /// 避免点在图块留白处就误启动应用。
+    private var hitShape: IconHitShape {
+        IconHitShape(size: size, nameHeight: size.nameHeight)
     }
 
     var body: some View {
         ZStack {
             Button(action: deleteMode ? {} : action) {
-                VStack(spacing: 8) {
+                VStack(spacing: size.nameSpacing) {
                     ZStack {
                         RoundedRectangle(cornerRadius: size.iconCornerRadius, style: .continuous)
                             .fill(.white.opacity(isSelected ? 0.25 : 0))
@@ -89,10 +92,13 @@ struct IconTileView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .shadow(color: .black.opacity(0.4), radius: 1, y: 1)
-                        .frame(width: size.nameWidth, height: 34)
+                        .frame(width: size.nameWidth, height: size.nameHeight)
                 }
                 .frame(width: size.tileWidth, height: size.tileHeight)
-                .contentShape(Rectangle())
+                // 关键：命中形状收紧到图标+名称本体。
+                // 之前用 Rectangle() 覆盖整个图块，图块留白（尤其图标左右两侧
+                // 各 (tileWidth-iconPoint)/2 的空白）也会响应点击。
+                .contentShape(hitShape)
                 .compositingGroup()
             }
             .buttonStyle(IconPressStyle())
@@ -106,6 +112,8 @@ struct IconTileView: View {
                     .buttonStyle(.plain)
                     .padding(.trailing, size.badgeTrailing)
                     .padding(.top, size.badgeTop)
+                    // 拖拽中角标不吃事件，避免拖拽结束误触发删除对话框
+                    .allowsHitTesting(!dragging)
                 }
             }
         }
@@ -129,6 +137,14 @@ struct IconTileView: View {
             if isDragged { transaction.animation = nil }
         }
         .simultaneousGesture(dragGesture)
+        // 右键菜单与左键共用同一命中形状：留白处既不启动也不弹菜单，
+        // 避免「点留白误开应用」修好后右键又在留白处响应，行为不一致。
+        .contentShape(hitShape)
+        .contextMenu {
+            if let contextActions {
+                IconContextMenuContent(app: app, actions: contextActions)
+            }
+        }
         .onChange(of: slotCenterPage) { _, newCenter in
             // 换位后布局位置变化，用当前指针位置重算偏移，抓取点保持不动
             guard dragging else { return }
@@ -201,5 +217,72 @@ struct IconTileView: View {
                 .fill(.white.opacity(0.12))
                 .frame(width: size.iconPoint, height: size.iconPoint)
         }
+    }
+}
+
+// MARK: - 命中形状
+
+/// 图块的命中形状：图标方框 + 名称文本，两者取并集并外扩 `hitTolerance`。
+/// 几何计算在 `IconHitGeometry` 里，本类型只负责转成 SwiftUI 的 Path。
+struct IconHitShape: Shape {
+    let size: IconSizeLevel
+    let nameHeight: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let geometry = IconHitGeometry(size: size)
+        let expanded = { (r: CGRect) in r.insetBy(dx: -geometry.tolerance, dy: -geometry.tolerance) }
+        var path = Path()
+        path.addRoundedRect(
+            in: expanded(geometry.iconRect(in: rect)),
+            cornerSize: CGSize(width: size.iconCornerRadius, height: size.iconCornerRadius),
+            style: .continuous
+        )
+        // 图标与名称之间的连接带：不留这段会让图标正下方出现点击死区
+        path.addRect(expanded(geometry.bridgeRect(in: rect)))
+        path.addRoundedRect(
+            in: expanded(geometry.nameRect(in: rect)),
+            cornerSize: CGSize(width: 4, height: 4),
+            style: .continuous
+        )
+        return path
+    }
+}
+
+// MARK: - 右键菜单
+
+/// 图块右键菜单可执行的动作集合。
+/// 由 `EasyLaunchPadView` 组装，图块只负责展示菜单。
+struct IconContextActions {
+    let open: () -> Void
+    let showInFinder: () -> Void
+    let pinToDock: () -> Void
+    let isPinned: Bool
+    let hide: () -> Void
+    let moveToTrash: () -> Void
+}
+
+/// 右键菜单内容：打开 / 在访达中显示 / 固定到程序坞 / 隐藏 / 移到废纸篓。
+private struct IconContextMenuContent: View {
+    let app: AppItem
+    let actions: IconContextActions
+
+    var body: some View {
+        Button("打开 \(app.name)") { actions.open() }
+
+        Divider()
+
+        Button("在访达中显示") { actions.showInFinder() }
+
+        if actions.isPinned {
+            Button("从程序坞移除") { actions.pinToDock() }
+        } else {
+            Button("固定到程序坞") { actions.pinToDock() }
+        }
+
+        Divider()
+
+        Button("从 EasyLaunchPad 隐藏") { actions.hide() }
+
+        Button("移到废纸篓", role: .destructive) { actions.moveToTrash() }
     }
 }
