@@ -43,13 +43,16 @@ struct GeneralSettingsView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("背景透明度")
+                        Text("背景不透明度")
                         Spacer()
-                        Text("\(Int((settings.backgroundTransparency * 100).rounded()))%")
+                        Text("\(Int((settings.backgroundOpacity * 100).rounded()))%")
                             .font(.caption.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    Slider(value: $settings.backgroundTransparency, in: 0...1)
+                    Slider(value: $settings.backgroundOpacity, in: 0...1)
+                    Text("100% 完全不透明；向左拖动让桌面逐渐透出。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     backgroundPreview
                 }
                 Toggle("图标入场动画", isOn: $settings.iconEntryAnimation)
@@ -101,8 +104,7 @@ struct GeneralSettingsView: View {
     /// 背景样式预览：模拟桌面（模糊随透明度变化）+ 压暗遮罩 + 图标示意。
     @ViewBuilder
     private var backgroundPreview: some View {
-        let transparency = settings.backgroundTransparency
-        let dim = (1 - transparency) * 0.55
+        let appearance = BackgroundAppearance(opacity: settings.backgroundOpacity)
         ZStack {
             // 模拟桌面：透明度越高越清晰
             LinearGradient(
@@ -110,9 +112,9 @@ struct GeneralSettingsView: View {
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
-            .blur(radius: (1 - transparency) * 10)
+            .blur(radius: appearance.previewBlurRadius)
             .overlay(
-                Color.black.opacity(dim)
+                Color.black.opacity(appearance.dimOpacity)
             )
             HStack(spacing: 10) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -129,7 +131,7 @@ struct GeneralSettingsView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(.quaternary, lineWidth: 1)
         )
-        .animation(.easeInOut(duration: 0.2), value: settings.backgroundTransparency)
+        .animation(.easeInOut(duration: 0.2), value: settings.backgroundOpacity)
     }
 
     @ViewBuilder

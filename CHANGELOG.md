@@ -2,6 +2,20 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.6.2] - 2026-12
+
+### Summary / 摘要
+
+背景不透明度改为线性映射，默认不透明；滑块全程有效。 / Background opacity is now linear, defaults to fully opaque, and the slider stays effective across its whole range.
+
+### 变更 / Changed
+
+- **语义由「透明度」改为「不透明度」**：滑块值 1 = 完全不透明，0 = 完全透明。默认 1，首次使用即不透明。旧值自动迁移（旧透明度取反、更旧的暗度直接沿用），用户升级后设置不丢 / The slider now controls opacity: 1 is fully opaque and is the default. Old values migrate automatically
+
+### 修复 / Fixed
+
+- **滑块不准，65% 就感觉全透明**：两处压缩叠加。模糊用 `min(1, (1-t) × 1.4)`，在透明度 28.6% 就饱和，之后拖动无变化；压暗遮罩最大只有 `0.55`，所以「不透明端」仍有 45% 桌面透出。改为两条曲线都线性映射到 `[0, 1]`，并集中到 `BackgroundAppearance` 供视图与设置页预览共用 / The slider felt inaccurate because two curves were compressed: blur saturated at 28.6% transparency, and the dim overlay capped at 0.55 so the opaque end still let the desktop show through
+
 ## [2.6.1] - 2026-12
 
 ### Summary / 摘要

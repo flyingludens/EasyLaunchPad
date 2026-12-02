@@ -42,31 +42,28 @@ struct EasyLaunchPadView: View {
         return apps.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
-    /// 背景模糊强度与透明度直接对应：透明度 100% 时零模糊、桌面原样透出。
-    private var blurIntensity: Double {
-        min(1, (1 - settings.backgroundTransparency) * 1.4)
-    }
-
-    private var dimOpacity: Double {
-        (1 - settings.backgroundTransparency) * 0.55
+    /// 背景观感映射集中到 `BackgroundAppearance`，
+    /// 避免视图与设置页预览各算一套导致两边不一致。
+    private var appearance: BackgroundAppearance {
+        BackgroundAppearance(opacity: settings.backgroundOpacity)
     }
 
     var body: some View {
         ZStack {
             // behindWindow 毛玻璃：GPU 取窗口后面的桌面实时模糊，
             // 强度随透明度变化（100% 时无模糊），不读壁纸文件、无权限弹窗
-            DesktopBlurBackground(intensity: blurIntensity)
+            DesktopBlurBackground(intensity: appearance.blurIntensity)
                 .ignoresSafeArea()
             LinearGradient(
                 colors: [
-                    .black.opacity(dimOpacity),
-                    .black.opacity(dimOpacity * 0.75)
+                    .black.opacity(appearance.dimOpacity),
+                    .black.opacity(appearance.dimOpacity * 0.75)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
             .ignoresSafeArea()
-            .animation(.easeInOut(duration: 0.2), value: settings.backgroundTransparency)
+            .animation(.easeInOut(duration: 0.2), value: settings.backgroundOpacity)
 
             VStack(spacing: 0) {
                 SearchBarView(text: $searchText, focused: $searchFocused)

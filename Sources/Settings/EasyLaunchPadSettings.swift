@@ -31,9 +31,10 @@ final class EasyLaunchPadSettings: ObservableObject {
     @Published var autoCheckUpdates: Bool {
         didSet { EasyLaunchPadStore.saveAutoCheckUpdates(autoCheckUpdates) }
     }
-    /// 启动器背景透明度（0 = 完全不透明最暗，1 = 完全透明）。
-    @Published var backgroundTransparency: Double {
-        didSet { EasyLaunchPadStore.saveBackgroundTransparency(backgroundTransparency) }
+    /// 启动器背景不透明度（0 = 完全透明看得见桌面，1 = 完全不透明）。
+    /// 默认 1，即首次使用是不透明的。
+    @Published var backgroundOpacity: Double {
+        didSet { EasyLaunchPadStore.saveBackgroundOpacity(backgroundOpacity) }
     }
 
     /// Set by AppState when RegisterEventHotKey fails (conflict with another app).
@@ -51,7 +52,7 @@ final class EasyLaunchPadSettings: ObservableObject {
         iconEntryAnimation = EasyLaunchPadStore.loadIconEntryAnimation()
         showSystemApps = EasyLaunchPadStore.loadShowSystemApps()
         autoCheckUpdates = EasyLaunchPadStore.loadAutoCheckUpdates()
-        backgroundTransparency = EasyLaunchPadStore.loadBackgroundTransparency()
+        backgroundOpacity = EasyLaunchPadStore.loadBackgroundOpacity()
     }
 
     func autoStartStatusText() -> String {

@@ -23,26 +23,40 @@ enum EasyLaunchPadStore {
         static let showSystemApps = "showSystemApps"
         static let autoCheckUpdates = "autoCheckUpdates"
         static let appOrder = "appOrder"
-        static let backgroundTransparency = "backgroundTransparency"
-        static let backgroundDim = "backgroundDim"
+        static let backgroundOpacity = "backgroundOpacity"
+        /// 旧键：0 = 不透明，1 = 全透明。仅用于迁移。
+        static let legacyBackgroundTransparency = "backgroundTransparency"
+        /// 更旧的键：暗度，1 = 全黑。仅用于迁移。
+        static let legacyBackgroundDim = "backgroundDim"
     }
 
-    /// 背景透明度（0 = 完全不透明最暗，1 = 完全透明）。
-    /// 兼容迁移旧版「暗度」值（dim = 1 - transparency）。
-    static func loadBackgroundTransparency() -> Double {
-        if defaults.object(forKey: Key.backgroundTransparency) != nil {
-            let value = defaults.double(forKey: Key.backgroundTransparency)
-            return (0...1).contains(value) ? value : 0.65
+    /// 背景不透明度（0 = 完全透明看得见桌面，1 = 完全不透明）。
+    ///
+    /// 默认 1（不透明）。这里存的是「不透明度」而不是「透明度」：
+    /// 默认值要表达「不透明」，用 1 比用 0 直观，滑块向右拉也更符合
+    /// 「背景越来越实」的直觉。
+    ///
+    /// 迁移：旧版存的是透明度（0 = 不透明），更旧版存的是暗度（1 = 全黑）。
+    /// 两者都能直接换算成不透明度，用户升级后设置不丢。
+    static func loadBackgroundOpacity() -> Double {
+        if defaults.object(forKey: Key.backgroundOpacity) != nil {
+            let value = defaults.double(forKey: Key.backgroundOpacity)
+            return (0...1).contains(value) ? value : 1
         }
-        if defaults.object(forKey: Key.backgroundDim) != nil {
-            let dim = defaults.double(forKey: Key.backgroundDim)
-            return (0...1).contains(dim) ? 1 - dim : 0.65
+        if defaults.object(forKey: Key.legacyBackgroundTransparency) != nil {
+            let transparency = defaults.double(forKey: Key.legacyBackgroundTransparency)
+            return (0...1).contains(transparency) ? 1 - transparency : 1
         }
-        return 0.65
+        if defaults.object(forKey: Key.legacyBackgroundDim) != nil {
+            // 暗度越大越黑，与不透明度同向
+            let dim = defaults.double(forKey: Key.legacyBackgroundDim)
+            return (0...1).contains(dim) ? dim : 1
+        }
+        return 1
     }
 
-    static func saveBackgroundTransparency(_ value: Double) {
-        defaults.set(value, forKey: Key.backgroundTransparency)
+    static func saveBackgroundOpacity(_ value: Double) {
+        defaults.set(min(max(value, 0), 1), forKey: Key.backgroundOpacity)
     }
 
     static func loadAppOrder() -> [String] {

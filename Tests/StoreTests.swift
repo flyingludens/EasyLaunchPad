@@ -24,8 +24,8 @@ final class StoreTests: XCTestCase {
     private func clearStoreKeys() {
         let defaults = UserDefaults.standard
         for key in ["hotkeyKeyCode", "hotkeyModifiers", "iconSize",
-                    "hiddenApps", "manualApps", "appOrder", "backgroundTransparency",
-                    "backgroundDim"] {
+                    "hiddenApps", "manualApps", "appOrder", "backgroundOpacity",
+                    "backgroundTransparency", "backgroundDim"] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -118,29 +118,59 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(EasyLaunchPadStore.loadAppOrder(), [])
     }
 
-    // MARK: - 背景透明度
+    // MARK: - 背景不透明度
 
-    func testBackgroundTransparencyDefault() {
-        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
+    /// 默认必须是不透明的：首次使用不该看到桌面透出来。
+    func testBackgroundOpacityDefaultIsOpaque() {
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 1, accuracy: 0.0001,
+                       "默认应为完全不透明")
     }
 
-    func testBackgroundTransparencyRoundTrip() {
-        EasyLaunchPadStore.saveBackgroundTransparency(0.3)
-        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.3, accuracy: 0.0001)
+    func testBackgroundOpacityRoundTrip() {
+        for value in [0.0, 0.3, 0.65, 1.0] {
+            EasyLaunchPadStore.saveBackgroundOpacity(value)
+            XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), value, accuracy: 0.0001)
+        }
     }
 
     /// 越界值回落到默认，不把 NaN/负数带进渲染。
-    func testBackgroundTransparencyOutOfRangeFallsBack() {
-        UserDefaults.standard.set(5.0, forKey: "backgroundTransparency")
-        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
-        UserDefaults.standard.set(-1.0, forKey: "backgroundTransparency")
-        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.65, accuracy: 0.0001)
+    func testBackgroundOpacityOutOfRangeFallsBack() {
+        UserDefaults.standard.set(5.0, forKey: "backgroundOpacity")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 1, accuracy: 0.0001)
+        UserDefaults.standard.set(-1.0, forKey: "backgroundOpacity")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 1, accuracy: 0.0001)
     }
 
-    /// 旧版「暗度」值迁移为透明度：dim = 1 - transparency。
+    /// 写入时钳制，避免把越界值存进去。
+    func testBackgroundOpacitySaveClamps() {
+        EasyLaunchPadStore.saveBackgroundOpacity(2.5)
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 1, accuracy: 0.0001)
+        EasyLaunchPadStore.saveBackgroundOpacity(-3)
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 0, accuracy: 0.0001)
+    }
+
+    /// 旧版存的是透明度（0 = 不透明），迁移时要取反。
+    /// 用户升级后设置不能丢，否则会突然变成全透明。
+    func testLegacyTransparencyMigratesToOpacity() {
+        UserDefaults.standard.set(0.65, forKey: "backgroundTransparency")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 0.35, accuracy: 0.0001,
+                       "旧透明度 0.65 应迁移为不透明度 0.35")
+        UserDefaults.standard.set(0.0, forKey: "backgroundTransparency")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 1, accuracy: 0.0001,
+                       "旧透明度 0（不透明）应迁移为不透明度 1")
+    }
+
+    /// 更旧的「暗度」值与不透明度同向，直接沿用。
     func testLegacyBackgroundDimMigrates() {
         UserDefaults.standard.set(0.4, forKey: "backgroundDim")
-        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundTransparency(), 0.6, accuracy: 0.0001,
-                       "旧暗度 0.4 应迁移为透明度 0.6")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 0.4, accuracy: 0.0001,
+                       "旧暗度 0.4 应迁移为不透明度 0.4")
+    }
+
+    /// 新键优先于旧键：用户已经用新版本调过，不能被旧值覆盖回去。
+    func testNewKeyTakesPrecedenceOverLegacy() {
+        UserDefaults.standard.set(0.2, forKey: "backgroundOpacity")
+        UserDefaults.standard.set(0.9, forKey: "backgroundTransparency")
+        XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 0.2, accuracy: 0.0001)
     }
 }
