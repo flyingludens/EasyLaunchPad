@@ -12,10 +12,10 @@
 
 - 应用用 ad-hoc 签名（`CODE_SIGN_IDENTITY: "-"`），没有 Developer ID 证书
 - macOS 的 Gatekeeper 对「带隔离属性 + 非 Developer ID 签名」的应用一律拒绝
-- 浏览器下载的 DMG、以及从 DMG 里拖出来的 `.app` 都会带这个属性
-- 所以「双击 DMG → 拖进应用程序」这条路在无开发者账号时**必然被拦**，点「打开」也无效
+- 浏览器下载的 PKG 会带这个属性，装出来的 `.app` 会继承它
+- 所以任何「双击下载来的安装包」的路径在无开发者账号时都**需要显式清除**，点「打开」也无效
 
-解法：让安装路径负责清除该属性。已落地三处——应用启动自愈、自动更新自愈、三条分发链路（DMG 安装助手 / curl 脚本 / Homebrew cask）。
+解法：让安装路径负责清除该属性。已落地三处——应用启动自愈、自动更新自愈、分发链路（PKG 的 postinstall / curl 脚本 / Homebrew cask）。
 
 ---
 
@@ -27,13 +27,11 @@
 
 | 环节 | `xattr` 结果 |
 |---|---|
-| 浏览器下载的 DMG | `com.apple.quarantine: 0081;00000000;Safari;` |
-| 挂载后的 DMG 内 `.app`（只读卷） | 只有 `com.apple.provenance`（干净） |
-| 用 `ditto` 从挂载点复制出来 | `com.apple.provenance` + `com.apple.quarantine` |
-| 用 `cp -R` 从挂载点复制出来 | `com.apple.provenance` + `com.apple.quarantine` |
+| 浏览器下载的 PKG | `com.apple.quarantine: 0081;00000000;Safari;` |
+| 用 `installer` 装出来的 `.app` | 继承隔离属性，需 postinstall 清除 |
 | `curl` 直接下载的文件 | 只有 `com.apple.provenance`（不带隔离） |
 
-关键点：**隔离属性在复制出挂载卷的那一刻才挂到 `.app` 上**。挂载点内的包本身是干净的，所以「从 DMG 拖出来」这个动作就是污染源。`curl` 不经过 LaunchServices，因此不带隔离属性——这是 curl 安装脚本能绕开问题的原因。
+关键点：隔离属性来自下载动作本身，会随安装过程传递到落地文件上。`curl` 不经过 LaunchServices，因此不带隔离属性——这是 curl 安装脚本能绕开问题的原因。
 
 ### 2.2 隔离属性与启动结果
 
@@ -55,13 +53,13 @@ amfid: .../EasyLaunchPad not valid:
 
 ### 2.4 App Translocation
 
-从挂载的 DMG 直接双击运行，包会被搬到随机只读路径：
+从可移动卷（历史版本的 DMG）直接双击运行，包会被搬到随机只读路径：
 
 ```
 /private/var/folders/.../T/AppTranslocation/<UUID>/d/EasyLaunchPad.app
 ```
 
-这会让「清除隔离属性」失效——清的是原路径，实际运行的是副本。所以必须先把 `.app` 复制到 `/Applications` 再启动，不能从 DMG 里直接运行。
+这会让「清除隔离属性」失效——清的是原路径，实际运行的是副本。当前 PKG-only 分发不受影响：PKG 装到 `/Applications`，不存在从只读卷运行的情况。这条保留作为历史记录。
 
 ### 2.5 被否掉的方案
 
@@ -93,40 +91,36 @@ QuarantineService.strip(from: Bundle.main.bundleURL)
 
 `Sources/Services/UpdateInstaller.swift` — 替换 bundle 后立即清除。
 
-这条最关键：自动更新从挂载的 DMG 复制新包，会继承隔离属性。不清的话，用户更新完下次启动就被拦——表现和「应用损坏」一模一样，但用户刚更新过，极难联想到原因。
+这条最关键：自动更新从下载的安装包复制新 bundle，会继承隔离属性。不清的话，用户更新完下次启动就被拦——表现和「应用损坏」一模一样，但用户刚更新过，极难联想到原因。
 
-### 3.3 三条分发链路
+### 3.3 分发链路
 
 | 方式 | 清隔离的实现 |
 |---|---|
-| DMG 安装助手（`安装助手.command`） | 安装到 `/Applications` 后 `xattr -dr` |
-| curl 脚本（`scripts/install.sh`） | 下载走 `curl`（本身不带隔离），装完再 `xattr -dr` 兜底 |
-| Homebrew cask | `quarantine false` 声明 |
+| PKG（唯一发布格式） | `scripts/pkg/postinstall` 安装后 `xattr -dr`，并校验签名 |
+| curl 脚本（`scripts/install.sh`） | 下载 PKG 后交给 `installer`，由 postinstall 清除 |
+| Homebrew cask | 装 `pkg` 资产，同时声明 `quarantine false` |
 | PKG（`scripts/pkg/postinstall`） | 安装后脚本清除 |
 
 ### 3.4 打包环节的防线
 
-`scripts/build-dmg.sh` 在打包后校验签名完整性，不完整直接失败。避免把「装好必定报已损坏」的包发出去。
+`scripts/build-pkg.sh` 在打包后校验签名完整性，不完整直接失败。避免把「装好必定报已损坏」的包发出去。
 
 ---
 
 ## 四、验证方法（可复现）
 
 ```bash
-# 1. 模拟浏览器下载：给 DMG 打上隔离属性
-xattr -w com.apple.quarantine "0081;00000000;Safari;" EasyLaunchPad-2.6.0.dmg
+# 1. 模拟浏览器下载：给 PKG 打上隔离属性
+xattr -w com.apple.quarantine "0081;00000000;Safari;" EasyLaunchPad-2.6.1.pkg
 
-# 2. 挂载并确认卷内 app 是干净的
-hdiutil attach -nobrowse EasyLaunchPad-2.6.0.dmg
-xattr /Volumes/EasyLaunchPad/EasyLaunchPad.app    # 应只有 com.apple.provenance
+# 2. 安装（会执行 preinstall 与 postinstall）
+sudo installer -pkg EasyLaunchPad-2.6.1.pkg -target /
 
-# 3. 跑安装助手
-bash "/Volumes/EasyLaunchPad/安装助手.command"
-
-# 4. 确认装好的包已无隔离属性
+# 3. 确认装好的包已无隔离属性
 xattr -l /Applications/EasyLaunchPad.app           # 应只有 com.apple.provenance
 
-# 5. 确认签名完整、能启动
+# 4. 确认签名完整、能启动
 codesign --verify --strict /Applications/EasyLaunchPad.app
 open /Applications/EasyLaunchPad.app
 ```
@@ -142,9 +136,9 @@ log show --last 2m --predicate 'process == "amfid"' | grep EasyLaunchPad
 
 ## 五、遗留与注意事项
 
-- **主线程哈希**：`UpdateInstaller` 的 SHA-256 校验仍在主线程一次性读整个 DMG，大文件时会卡界面。待改为流式哈希 + 后台执行。
-- **PKG 无法签名**：`pkgbuild` 不接受 ad-hoc，PKG 双击安装会被系统先拦一道。对外分发以 DMG + 安装助手为主。
-- **用户已装旧版**：让他们执行一次
-  `xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app`
-  即可，无需重装。
+- **主线程哈希**：`UpdateInstaller` 的 SHA-256 校验仍在主线程一次性读整个安装包，大文件时会卡界面。待改为流式哈希 + 后台执行。
+- **PKG 无法签名**：`pkgbuild` 不接受 ad-hoc，PKG 双击安装会被系统先拦一道。装完后 postinstall 会清隔离属性并校验签名，因此装好即可用。
+- **用户已装旧版**：直接双击新版 PKG 覆盖安装即可，preinstall 会清掉旧包；
+  若旧版本因隔离属性打不开，先执行一次
+  `xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app`。
 - **未来若购买开发者账号**：改用 Developer ID + 公证（notarization）后，隔离属性不再构成障碍，上述自愈逻辑可以保留（无害）但不再是必需。

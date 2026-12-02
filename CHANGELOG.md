@@ -2,6 +2,33 @@
 
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [2.6.1] - 2026-12
+
+### Summary / 摘要
+
+发布格式统一为 PKG，支持覆盖安装。 / The release format is now PKG only, with in-place upgrades.
+
+### 变更 / Changed
+
+- **分发格式统一为 PKG**：DMG 与安装助手移除。`scripts/build-pkg.sh` 成为唯一打包入口，`scripts/build-dmg.sh`、`scripts/make_dmg_background.swift` 删除 / Distribution is PKG-only: the DMG and its installer helper are gone, `scripts/build-pkg.sh` is the single packaging entry point
+- **curl 安装脚本改为下载 PKG 并用 `installer` 安装**，不再挂载 DMG / `scripts/install.sh` now downloads the PKG and runs `installer` instead of mounting a DMG
+- **Homebrew cask 改为 `pkg` 安装**，指向 `.pkg` 资产 / The cask now installs the `.pkg` asset
+
+### 新增 / Added
+
+- **覆盖安装**：`scripts/pkg/preinstall` 在文件落地前退出运行中的实例并整个删除旧 bundle。Installer 按 BOM 覆盖文件，而 BOM 只描述新包内容，旧版本独有的文件会残留并导致签名失效（sealed resource missing），应用装完打不开——所以必须先删再装 / In-place upgrade support: `preinstall` quits the running instance and removes the old bundle before files land. Installer overwrites per BOM, which only describes the new package's contents, so stale files from the old version would break the signature
+- **安装后签名校验**：`postinstall` 清隔离属性后立即 `codesign --verify`，装坏了当场报错 / `postinstall` verifies the signature right after clearing quarantine
+- **打包自检**：`build-pkg.sh` 展开产出的 PKG 确认 preinstall 与 postinstall 都在。参数写错时 `pkgbuild` 会静默只带一个脚本，覆盖安装就失去保障 / `build-pkg.sh` expands the built package to confirm both scripts shipped
+
+### 修复 / Fixed
+
+- **小图标时底部图标名被截断**：控制器用「窗口高度 − 120」推算每页行数，而视图里搜索栏与上下间距实际占掉 242pt，多算出的那一行被 `.clipped()` 裁掉。1440×900 屏、小图标时排出 5 行需 676pt，可用仅 658pt，溢出 18pt 正好切掉 34pt 图标名的一半。改为按网格实际可用高度推算，占位尺寸抽成 `LaunchpadLayoutMetrics` 供控制器与视图共用 / Bottom row labels were clipped at the small icon size: rows came from window height minus a hard-coded 120 while the view actually reserves 242pt
+- **搜索框无法输入中文**：输入法候选框被启动器盖住。窗口层级用的是 `.screenSaver`（1000），候选窗在 `.popUpMenu`（101）。改为 100——仍压过 Dock（20）与菜单栏（24），但低于候选窗 / The IME candidate window was hidden behind the launcher: window level was `.screenSaver` (1000) while candidates live at `.popUpMenu` (101); lowered to 100
+
+### 文档 / Docs
+
+- 作者署名由 NonchalantLudens 统一为 flyingludens（关于页、`NSHumanReadableCopyright`、双语 README）/ Author name unified to flyingludens
+
 ## [2.6.0] - 2026-12
 
 ### Summary / 摘要

@@ -18,18 +18,14 @@ xcodegen generate
 xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
 # 测试
 xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
-# 打包 DMG（含定制安装页）
-./scripts/build-dmg.sh
-# 打包 PKG
-pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app \
-  --install-location /Applications --version 0.1.0 \
-  --identifier com.easylaunchpad.app build/EasyLaunchPad-0.1.0.pkg
+# 打包 PKG（唯一发布格式，含 preinstall/postinstall）
+./scripts/build-pkg.sh
 ```
 
 ## 发布流程（发新版时）
 
 1. `project.yml` 更新 `MARKETING_VERSION`
-2. 重新打包 DMG + PKG，记录两者 SHA-256
+2. `./scripts/build-pkg.sh` 打包，记录 SHA-256
 3. `gh release create vX.Y.Z` 上传资产，notes 附校验和
 4. 更新 `Casks/e/easylaunchpad.rb` 的 `version` 与 `sha256`（Homebrew tap 指向本仓库）
 5. 更新 `CHANGELOG.md`
@@ -39,7 +35,7 @@ pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app 
 
 - Homebrew：`brew tap flyingludens/EasyLaunchPad <本仓库URL> && brew install --cask easylaunchpad`
 - curl：`curl -fsSL <本仓库>/raw/main/scripts/install.sh | bash`
-- DMG / PKG：GitHub Release 资产
+- PKG：GitHub Release 资产（唯一分发格式，支持覆盖安装）
 
 <!-- Dev Playbook: 工作流挂接（幂等，勿删） -->
 ## Dev Playbook 工作流

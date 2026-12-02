@@ -1,0 +1,30 @@
+#!/bin/bash
+# EasyLaunchPad PKG 安装前脚本
+#
+# 两个职责，都必须在文件落地之前完成：
+#
+# 1. 退出正在运行的实例。
+#    覆盖安装时旧进程还占着 bundle，文件被替换后进程仍在跑旧代码，
+#    用户看到的是「装完了但行为没变」，直到手动重启。
+#
+# 2. 删除旧 bundle。
+#    Installer 按 BOM 覆盖文件，但 BOM 只描述新包的内容——
+#    旧版本独有的文件（改过名的资源、删掉的框架）会残留。
+#    残留会让 codesign --verify 报 "a sealed resource is missing or invalid"，
+#    应用直接打不开。所以必须先整个删掉，而不是让 Installer 逐文件覆盖。
+set -e
+
+APP="/Applications/EasyLaunchPad.app"
+
+if [ -d "$APP" ]; then
+    # 用 bundle id 精确定位，避免误杀同名的其它进程
+    if pgrep -f "$APP/Contents/MacOS/EasyLaunchPad" >/dev/null 2>&1; then
+        /usr/bin/osascript -e 'tell application id "com.easylaunchpad.app" to quit' >/dev/null 2>&1 || true
+        sleep 1
+        pkill -f "$APP/Contents/MacOS/EasyLaunchPad" >/dev/null 2>&1 || true
+        sleep 1
+    fi
+    /bin/rm -rf "$APP"
+fi
+
+exit 0

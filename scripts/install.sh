@@ -2,19 +2,19 @@
 # EasyLaunchPad 安装脚本
 #
 # 两种用法：
-#   1) 远程安装（不经过浏览器，因此不会带隔离属性）：
+#   1) 远程安装（下载 Release 里的 PKG，用 installer 安装，需要管理员密码）：
 #        curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
-#        curl -fsSL ... | bash -s -- --version 2.5.3
-#   2) DMG 内安装助手（双击 DMG 后运行，用于清掉隔离属性）：
-#        bash install.sh            # 装 DMG 里的 EasyLaunchPad.app
+#        curl -fsSL ... | bash -s -- --version 2.6.1
+#   2) 本地安装（已有 .app 或 .pkg 时）：
+#        bash install.sh --local        # 装同级目录的 EasyLaunchPad.app
+#        bash install.sh --pkg X.pkg    # 装指定的 pkg
 #        bash install.sh --uninstall
 #
 # 为什么必须清隔离属性：
 #   本应用用 ad-hoc 签名（没有 Apple 开发者账号）。macOS 对「带隔离属性 +
 #   非 Developer ID 签名」的应用一律拒绝启动，提示「已损坏」或
 #   「无法验证…是否包含恶意软件」，点「打开」也无效。
-#   浏览器下载的 DMG 以及从中拖出的 .app 都带隔离属性，
-#   所以「双击 DMG 拖进应用程序」这条路在没有开发者账号时必然被拦。
+#   PKG 的 postinstall 会负责清除；本地 .app 模式由本脚本清除。
 
 set -euo pipefail
 
@@ -27,13 +27,22 @@ LOCAL_MODE=0
 say() { printf '%s\n' "$*"; }
 die() { printf '错误: %s\n' "$*" >&2; exit 1; }
 
+PKG_PATH=""
 for arg in "$@"; do
     case "$arg" in
         --version=*) VERSION="${arg#*=}" ;;
         --uninstall) LOCAL_MODE=2 ;;
         --local) LOCAL_MODE=1 ;;
+        --pkg=*) PKG_PATH="${arg#*=}" ;;
     esac
 done
+if [ -z "$PKG_PATH" ]; then
+    prev=""
+    for arg in "$@"; do
+        if [ "$prev" = "--pkg" ]; then PKG_PATH="$arg"; fi
+        prev="$arg"
+    done
+fi
 
 ARGS=("$@")
 for i in "${!ARGS[@]}"; do
@@ -86,27 +95,18 @@ quit_running_app() {
     fi
 }
 
-# ---------- 本地模式：从 DMG / 当前目录安装 ----------
+# ---------- 本地模式：安装同级目录的 .app ----------
+# 只找脚本所在目录、上一级、当前目录。不再扫描挂载卷：
+# 发布格式已统一为 PKG，没有 DMG 需要从挂载点取包，
+# 而扫描挂载点反而可能取到残留卷里的旧版本。
 locate_local_app() {
     local script_dir
     script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || pwd)
-    # 按以下顺序找 .app：
-    # 1. 脚本自身所在目录 —— DMG 里安装助手与 .app 同级，最常见
-    # 2. 上一级目录 —— 脚本被放在子目录里分发时
-    # 3. 当前工作目录 —— 用户 cd 到 .app 所在目录后执行
-    # 4. 名为 EasyLaunchPad* 的已挂载卷 —— 脚本被复制到别处执行，但仍从 DMG 安装
-    #
-    # 第 4 步只认卷名，不遍历全部挂载点：机器上可能残留别的 DMG 挂载，
-    # 那些卷里也可能有同名 .app（旧版本），按挂载顺序取会装错版本。
     local candidates=(
         "$script_dir/$APP_NAME"
         "$script_dir/../$APP_NAME"
         "$PWD/$APP_NAME"
     )
-    local m
-    while IFS= read -r m; do
-        [ -n "$m" ] && candidates+=("$m/$APP_NAME")
-    done < <(list_mounted_roots)
     for candidate in "${candidates[@]}"; do
         if is_our_app "$candidate"; then
             printf '%s\n' "$candidate"
@@ -127,22 +127,30 @@ is_our_app() {
     [ "$id" = "com.easylaunchpad.app" ]
 }
 
-# 列出可能装着本应用的挂载卷（只认卷名，避免取到残留的其它 DMG）。
-list_mounted_roots() {
-    local candidate
-    for candidate in /Volumes/EasyLaunchPad*; do
-        [ -d "$candidate" ] && printf '%s\n' "$candidate"
-    done
-}
-
 if [ "$LOCAL_MODE" -eq 1 ] || ! command -v curl >/dev/null 2>&1; then
-    SOURCE_APP=$(locate_local_app) || die "未找到 ${APP_NAME}。请在 DMG 窗口内运行，或传入 --local 并置于 .app 同级目录。"
+    SOURCE_APP=$(locate_local_app) || die "未找到 ${APP_NAME}。请用 --pkg 指定安装包，或把 .app 放在脚本同级目录。"
     quit_running_app
     say "==> 安装到 $TARGET"
     rm -rf "$TARGET"
     # ditto 保留符号链接与扩展属性，cp -R 对 .app 包不可靠
     /usr/bin/ditto "$SOURCE_APP" "$TARGET"
     finish_install
+    exit 0
+fi
+
+# ---------- 直接安装指定 PKG ----------
+install_pkg() {
+    local pkg="$1"
+    [ -f "$pkg" ] || die "找不到 PKG: $pkg"
+    # 用 installer 而不是解包复制：PKG 的 preinstall 会退出旧实例并清掉旧包，
+    # postinstall 会清隔离属性并校验签名。绕过 installer 就绕过了这些保障。
+    say "==> 安装 $pkg（需要管理员密码）"
+    sudo /usr/sbin/installer -pkg "$pkg" -target /
+    finish_install
+}
+
+if [ -n "$PKG_PATH" ]; then
+    install_pkg "$PKG_PATH"
     exit 0
 fi
 
@@ -156,34 +164,21 @@ fi
 
 RELEASE_JSON=$(curl -fsSL "$API" || { echo "错误: 无法获取 release 信息（版本 ${VERSION}）"; exit 1; })
 
-DMG_URL=$(printf '%s' "$RELEASE_JSON" | grep -o '"browser_download_url": *"[^"]*\.dmg"' | head -1 | sed 's/.*"browser_download_url": *"\([^"]*\)"/\1/')
+PKG_URL=$(printf '%s' "$RELEASE_JSON" | grep -o '"browser_download_url": *"[^"]*\.pkg"' | head -1 | sed 's/.*"browser_download_url": *"\([^"]*\)"/\1/')
 EXPECTED_SHA=$(printf '%s' "$RELEASE_JSON" | grep -o '"digest": *"[^"]*"' | head -1 | sed 's/.*"digest": *"sha256:\([^"]*\)"/\1/')
 
-if [ -z "$DMG_URL" ]; then
-    die "未找到 DMG 资产"
+if [ -z "$PKG_URL" ]; then
+    die "未找到 PKG 资产"
 fi
 
-say "==> 下载: $DMG_URL"
+say "==> 下载: $PKG_URL"
 TMP_DIR=$(mktemp -d)
-MOUNT="$TMP_DIR/mnt"
-trap 'hdiutil detach "$MOUNT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
-curl -fsSL "$DMG_URL" -o "$TMP_DIR/install.dmg"
+trap 'rm -rf "$TMP_DIR"' EXIT
+curl -fsSL "$PKG_URL" -o "$TMP_DIR/install.pkg"
 
 if [ -n "$EXPECTED_SHA" ]; then
     say "==> 校验 SHA-256…"
-    echo "$EXPECTED_SHA  $TMP_DIR/install.dmg" | shasum -a 256 -c - >/dev/null || die "SHA-256 校验失败"
+    echo "$EXPECTED_SHA  $TMP_DIR/install.pkg" | shasum -a 256 -c - >/dev/null || die "SHA-256 校验失败"
 fi
 
-say "==> 挂载并安装…"
-mkdir -p "$MOUNT"
-hdiutil attach -nobrowse -quiet "$TMP_DIR/install.dmg" -mountpoint "$MOUNT"
-
-if [ ! -d "$MOUNT/$APP_NAME" ]; then
-    die "DMG 中未找到 $APP_NAME"
-fi
-
-quit_running_app
-rm -rf "$TARGET"
-/usr/bin/ditto "$MOUNT/$APP_NAME" "$TARGET"
-hdiutil detach "$MOUNT" -quiet
-finish_install
+install_pkg "$TMP_DIR/install.pkg"

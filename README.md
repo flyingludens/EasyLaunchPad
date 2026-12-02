@@ -62,12 +62,13 @@ Downloads the latest release, verifies SHA-256 and installs to `/Applications`:
 curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
-### DMG / PKG
+### PKG
 
-Download the installer from the [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) page:
+Download `EasyLaunchPad-x.y.z.pkg` from the [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) page and double-click it.
 
-- **DMG** — drag EasyLaunchPad into the Applications folder
-- **PKG** — follow the installation wizard
+**Upgrades in place**: when an older version is already installed, just run the new
+package. The install scripts quit the running instance, remove the old bundle and
+install the new one — no manual uninstall needed.
 
 Press **F4** (or your custom hotkey) to open the launcher.
 
@@ -93,13 +94,14 @@ The app is **ad-hoc signed** (no Apple Developer account). Gatekeeper refuses to
 that is both quarantined and not Developer ID signed — that is what produces
 **"EasyLaunchPad is damaged"** or **"Apple cannot check it for malicious software"**.
 The message depends only on the `com.apple.quarantine` attribute, not on the code.
-DMGs downloaded by a browser and any `.app` dragged out of them carry that attribute,
+PKGs downloaded by a browser carry that attribute, and the installed app inherits it.
 so "drag the icon into Applications" always fails without a Developer ID.
 
 **Install with one of these instead — each strips the quarantine attribute:**
 
-1. **Installer inside the DMG**: open the DMG, then right-click (or Control-click)
-   `安装助手.command` → **Open**. It installs to `/Applications` and clears the attribute.
+1. **PKG installer**: download the `.pkg` from Releases and double-click it. Its
+   `postinstall` script clears the attribute once the files are in place and verifies
+   the signature.
 2. **One terminal command**:
    ```bash
    curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
@@ -137,8 +139,8 @@ xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
 # Run tests
 xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 
-# Package the DMG (with a customized install page)
-./scripts/build-dmg.sh
+# Package the PKG (the only release format, includes preinstall/postinstall)
+./scripts/build-pkg.sh
 
 # Package the PKG installer
 pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app \

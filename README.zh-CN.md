@@ -62,12 +62,12 @@ brew install --cask easylaunchpad
 curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
 ```
 
-### DMG / PKG
+### PKG
 
-从 [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) 下载安装包：
+从 [Releases](https://github.com/flyingludens/EasyLaunchPad/releases) 下载 `EasyLaunchPad-x.y.z.pkg`，双击按向导安装。
 
-- **DMG** — 拖入「应用程序」文件夹
-- **PKG** — 双击按向导安装
+支持**覆盖安装**：已装过旧版本时直接双击新包即可，安装脚本会先退出运行中的实例、
+清掉旧包再装新版，不需要手动删除。
 
 按 **F4**（或自定义快捷键）呼出 Launchpad。
 
@@ -93,13 +93,12 @@ curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scr
 
 本应用用 ad-hoc 签名（没有 Apple 开发者账号）。macOS 的 Gatekeeper 对
 「带隔离属性 + 非 Developer ID 签名」的应用一律拒绝启动；签名被改动过则提示
-「已损坏」。浏览器下载的 DMG、以及从 DMG 里拖出来的 `.app` 都会带隔离属性，
-所以「双击 DMG 拖进应用程序」这条路在没有开发者账号时必然被拦，且点「打开」无效。
+「已损坏」。浏览器下载的 PKG 会带隔离属性，装出来的应用会继承它。
 
 **推荐安装方式（任选其一，都会自动清掉隔离属性）**
 
-1. **DMG 里的安装助手**：双击打开 DMG 后，右键（或按住 Control 点击）
-   `安装助手.command` → 选择「打开」。它会安装到 `/Applications` 并清除隔离属性。
+1. **PKG 双击安装**：从 Releases 下载 `.pkg` 后双击。安装脚本（postinstall）
+   会在文件落地后清除隔离属性，并校验签名完整性。
 2. **终端一行命令**：
    ```bash
    curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scripts/install.sh | bash
@@ -135,8 +134,8 @@ xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
 # 运行测试
 xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 
-# 打包 DMG（含定制安装页面）
-./scripts/build-dmg.sh
+# 打包 PKG（唯一发布格式，含 preinstall/postinstall）
+./scripts/build-pkg.sh
 
 # 打包 PKG 安装包
 pkgbuild --component build/DerivedData/Build/Products/Release/EasyLaunchPad.app \

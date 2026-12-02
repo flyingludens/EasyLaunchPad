@@ -1,18 +1,25 @@
 #!/bin/bash
-# 打包 PKG。
+# 打包 PKG（本项目唯一的发布格式）。
 #
-# 与 build-dmg.sh 同样的签名前提：没有 Apple 开发者账号，用 ad-hoc 签名。
-# PKG 特有的问题是它自身的签名：pkgbuild 不接受 ad-hoc（-），
-# 未签名的 PKG 会被 Gatekeeper 拒绝（spctl 报 "no usable signature"）。
-# 因此 PKG 只适合作为「已确认来源」的分发方式（例如 Homebrew、内部部署），
-# 面向普通用户的主推路径是 DMG + 安装助手或 curl 脚本。
+# 签名前提：没有 Apple 开发者账号，应用本体用 ad-hoc 签名。
+# PKG 自身无法 ad-hoc 签名（pkgbuild --sign - 报 Could not find appropriate
+# signing identity），未签名的 PKG 被 Gatekeeper 判为 no usable signature。
+# 因此 PKG 走「用户从 Release 手动下载 → 双击安装」的路径，
+# 由 preinstall / postinstall 负责处理覆盖安装与隔离属性。
 #
-# 无论哪种方式，装出来的 .app 都必须清掉隔离属性，否则启动会被拦。
-# 这里用 postinstall 脚本在安装完成后清除。
+# 两个脚本的分工：
+#   preinstall  — 退出运行中的实例，整个删掉旧 bundle
+#   postinstall — 清隔离属性，校验签名完整性
+#
+# preinstall 里删旧包是必需的，不是保险措施：
+# Installer 按 BOM 覆盖文件，而 BOM 只描述新包内容，
+# 旧版本独有的文件会残留，导致签名失效（sealed resource missing），
+# 应用装完直接打不开。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 VERSION=$(grep MARKETING_VERSION project.yml | head -1 | awk '{print $2}')
+BUILD=$(grep CURRENT_PROJECT_VERSION project.yml | head -1 | awk '{print $2}')
 DERIVED="build/DerivedData"
 APP="$DERIVED/Build/Products/Release/EasyLaunchPad.app"
 PKG="build/EasyLaunchPad-$VERSION.pkg"
@@ -36,12 +43,14 @@ if ! codesign --verify --deep --strict "$APP" 2>/dev/null; then
 fi
 echo "签名校验通过"
 
-# postinstall 清隔离属性：从浏览器下载的 PKG 带隔离属性，
-# 装出来的 .app 会继承，不清则每次启动都被 Gatekeeper 拒绝。
-if [ ! -x "$SCRIPTS/postinstall" ]; then
-    echo "错误: 缺少 $SCRIPTS/postinstall" >&2
-    exit 1
-fi
+# 两个脚本缺一个都不能出包：少了 preinstall 覆盖安装会残留旧文件，
+# 少了 postinstall 装完会被 Gatekeeper 拦。
+for script in preinstall postinstall; do
+    if [ ! -x "$SCRIPTS/$script" ]; then
+        echo "错误: 缺少可执行的 $SCRIPTS/$script" >&2
+        exit 1
+    fi
+done
 
 rm -f "$PKG"
 pkgbuild \
@@ -52,8 +61,21 @@ pkgbuild \
     --identifier com.easylaunchpad.app \
     "$PKG" >/dev/null
 
-echo "Done: $PKG"
-echo "SHA-256: $(shasum -a 256 "$PKG" | awk '{print $1}')"
+# 自检：确认两个脚本真的进了包。
+# 只检查本地文件存在是不够的——参数写错时 pkgbuild 会静默只带一个脚本。
+EXPANDED=$(mktemp -d)
+trap 'rm -rf "$EXPANDED"' EXIT
+pkgutil --expand "$PKG" "$EXPANDED/expanded"
+for script in preinstall postinstall; do
+    if [ ! -f "$EXPANDED/expanded/Scripts/$script" ]; then
+        echo "错误: 包内缺少 $script 脚本，覆盖安装会出问题" >&2
+        exit 1
+    fi
+done
+echo "包内脚本校验通过（preinstall + postinstall）"
+
 echo ""
-echo "注意: PKG 未签名，Gatekeeper 会拒绝（pkgbuild 不支持 ad-hoc 签名）。"
-echo "     面向普通用户请用 DMG + 安装助手，或 curl 安装脚本。"
+echo "Done: $PKG"
+echo "版本: $VERSION ($BUILD)"
+echo "大小: $(du -h "$PKG" | awk '{print $1}')"
+echo "SHA-256: $(shasum -a 256 "$PKG" | awk '{print $1}')"
