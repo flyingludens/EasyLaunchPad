@@ -128,18 +128,16 @@ Requires Xcode and [XcodeGen](https://github.com/yonaskolb/XcodeGen). The projec
 xcodegen generate
 
 # Build
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" build
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
 
 # Run the test suite
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" test
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 
 # Package the installer
 ./scripts/build-pkg.sh
 ```
 
-Keep DerivedData outside the repository. A build product under `~/Documents` makes macOS prompt for Documents folder access on every run, since ad-hoc signing pins the TCC grant to a cdhash that changes on each build. The installed app is unaffected. See [`docs/development.md`](docs/development.md).
+Do not put build products inside the repository. A product under `~/Documents` makes macOS prompt for Documents folder access on every run, since ad-hoc signing pins the TCC grant to a cdhash that changes on each build. The installed app is unaffected. See [`docs/development.md`](docs/development.md).
 
 The test suite covers grid layout and navigation, icon hit geometry, settings persistence and migration, version parsing, hotkey formatting, and the install scripts.
 

@@ -19,27 +19,26 @@ designated => cdhash H"8c19cbb76f2ae09aa749d54a872c93097920bc24" or cdhash H"027
 
 ## 怎么避开
 
-把 DerivedData 放到缓存目录，产物路径就不在「文稿」里了。
+不要给 `xcodebuild` 传 `-derivedDataPath` 指向仓库内，用 Xcode 自己的默认位置就行。默认位置不在「文稿」里，不会触发。
 
-`scripts/build-pkg.sh` 已经这么做：
-
-```bash
-DERIVED="$HOME/Library/Caches/EasyLaunchPad/DerivedData"
-```
-
-手动跑 `xcodebuild` 时也指定同一个位置：
+`scripts/build-pkg.sh` 就是这么做的，并且用 `xcodebuild -showBuildSettings` 解析出 `BUILT_PRODUCTS_DIR` 再定位产物，不写死任何路径：
 
 ```bash
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" build
+PRODUCTS_DIR=$(xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
+  -configuration Release -showBuildSettings 2>/dev/null \
+  | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')
 ```
 
-测试同理：
+默认位置因机器配置而异。用 `defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation` 可以查本机是否改过：
 
-```bash
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" test
+```console
+$ defaults read com.apple.dt.Xcode IDECustomDerivedDataLocation
+/tmp/XcodeDerivedData
 ```
+
+没设过时是 `~/Library/Developer/Xcode/DerivedData`。两者都不在「文稿」内。
+
+唯一的禁忌是让产物落到仓库目录下，例如 `-derivedDataPath build/`。
 
 ## 已经弹过怎么办
 

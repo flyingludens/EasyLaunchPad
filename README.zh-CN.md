@@ -128,18 +128,16 @@ xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 xcodegen generate
 
 # 构建
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" build
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad build
 
 # 运行测试
-xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad \
-  -derivedDataPath "$HOME/Library/Caches/EasyLaunchPad/DerivedData" test
+xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 
 # 打包安装包
 ./scripts/build-pkg.sh
 ```
 
-构建产物要放在仓库之外。仓库位于 `~/Documents` 时，放在仓库里的构建产物每次运行都会让 macOS 弹出「访问文稿文件夹」授权框——ad-hoc 签名把 TCC 授权绑在 cdhash 上，而 cdhash 每次构建都会变。安装后的正式版本不受影响。详见 [`docs/development.md`](docs/development.md)。
+不要把构建产物放在仓库内。仓库位于 `~/Documents` 时，放在仓库里的构建产物每次运行都会让 macOS 弹出「访问文稿文件夹」授权框——ad-hoc 签名把 TCC 授权绑在 cdhash 上，而 cdhash 每次构建都会变。安装后的正式版本不受影响。详见 [`docs/development.md`](docs/development.md)。
 
 测试覆盖网格布局与导航、图标命中几何、设置持久化与迁移、版本解析、快捷键格式化，以及安装脚本。
 

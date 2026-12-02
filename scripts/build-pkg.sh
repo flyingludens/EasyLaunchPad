@@ -20,27 +20,43 @@ cd "$(dirname "$0")/.."
 
 VERSION=$(grep MARKETING_VERSION project.yml | head -1 | awk '{print $2}')
 BUILD=$(grep CURRENT_PROJECT_VERSION project.yml | head -1 | awk '{print $2}')
-# 构建产物放在 ~/Library/Caches 下，不放仓库内的 build/。
-# 仓库通常位于 ~/Documents 内，而 macOS 把「文稿」视为受保护目录：
-# 调试构建从那里运行时，系统会弹出「想访问文稿文件夹中的文件」授权框，
-# 而且 ad-hoc 签名的 designated requirement 只有 cdhash，
-# 每次重新构建 cdhash 都变，TCC 的旧授权对不上，于是每次都要重新点一遍。
-DERIVED="$HOME/Library/Caches/EasyLaunchPad/DerivedData"
-APP="$DERIVED/Build/Products/Release/EasyLaunchPad.app"
+# 不指定 -derivedDataPath，用 Xcode 自己的默认位置。
+# 仓库在 ~/Documents 下，产物落在仓库内会触发「想访问文稿文件夹」授权框：
+# macOS 把「文稿」视为受保护目录，而 ad-hoc 签名的 TCC 授权绑在 cdhash 上，
+# 每次构建都变，于是反复询问。默认位置不在「文稿」里，不会触发。
+#
 PKG="build/EasyLaunchPad-$VERSION.pkg"
 SCRIPTS="scripts/pkg"
 
 xcodegen generate
+
+# 产物路径靠 xcodebuild -showBuildSettings 取，不写死哈希目录名。
+# 必须在 xcodegen generate 之后取：全新克隆时工程文件还不存在。
+PRODUCTS_DIR=$(xcodebuild \
+    -project EasyLaunchPad.xcodeproj \
+    -scheme EasyLaunchPad \
+    -configuration Release \
+    -showBuildSettings 2>/dev/null \
+    | awk -F' = ' '/ BUILT_PRODUCTS_DIR = /{print $2; exit}')
+if [ -z "$PRODUCTS_DIR" ]; then
+    echo "错误: 无法解析构建产物目录" >&2
+    exit 1
+fi
+APP="$PRODUCTS_DIR/EasyLaunchPad.app"
 
 echo "使用 ad-hoc 签名（无 Apple 开发者账号）"
 xcodebuild \
     -project EasyLaunchPad.xcodeproj \
     -scheme EasyLaunchPad \
     -configuration Release \
-    -derivedDataPath "$DERIVED" \
     CODE_SIGN_IDENTITY=- \
     CODE_SIGN_STYLE=Manual \
     build >/dev/null
+
+if [ ! -d "$APP" ]; then
+    echo "错误: 未找到构建产物 $APP" >&2
+    exit 1
+fi
 
 if ! codesign --verify --deep --strict "$APP" 2>/dev/null; then
     echo "错误: 构建产物签名校验失败，终止打包" >&2
