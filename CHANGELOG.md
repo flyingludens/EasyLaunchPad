@@ -15,6 +15,8 @@ Icons now respond only where they are actually drawn, right-click opens a real c
 
 ### 修复 / Fixed
 
+- **搜索框无法输入中文**：输入法候选框被启动器盖住。窗口层级用的是 `.screenSaver`（1000），而候选窗在 `.popUpMenu`（101），候选词整个被压在下面。改为 100——仍压过 Dock（20）与菜单栏（24）保证全屏覆盖，但低于候选窗 / The IME candidate window was hidden behind the launcher: the window used `.screenSaver` (1000) while candidates live at `.popUpMenu` (101). Lowered to 100, still above the Dock (20) and menu bar (24)
+
 - **图标点击区域比图标本身大**：图块留白（图标两侧各 16–32pt、图标上方与名称下方）也会响应点击，点相邻图块的缝隙可能误开应用。命中区改为「图标 + 名称」的并集，只外扩 2pt；实测命中面积从占图块 100% 降到 66–82% / Clickable area no longer covers the whole tile: the icon-plus-label union is used instead, so padding and the gaps between tiles no longer launch apps (hit area drops from 100% of the tile to 66–82%)
 - **首次启动提示「已损坏」或「无法验证」**：ad-hoc 签名 + 隔离属性必然被 Gatekeeper 拒绝。应用在每次成功启动后自行清除该属性，自动更新替换新包后同样清除；DMG 附带安装助手、curl 脚本与 Homebrew cask 三条路径都会清掉 / First launch no longer reports "damaged": the app strips the quarantine attribute after each successful launch and after replacing its bundle during an auto-update; the DMG installer, curl script and Homebrew cask all clear it too
 - **自动更新回滚会删掉用户的应用**：回滚时先删备份再尝试移回，备份已不存在，旧包无法恢复。改为先清理目标再移回备份 / Auto-update rollback no longer deletes the installed app: it clears the target before restoring the backup instead of deleting the backup first

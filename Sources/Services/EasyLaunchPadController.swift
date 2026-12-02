@@ -88,7 +88,11 @@ final class EasyLaunchPadController: ObservableObject {
             window.isOpaque = false
             window.backgroundColor = .clear
             window.hasShadow = false
-            window.level = .screenSaver
+            // 层级必须压过 Dock(20) 与菜单栏(24)，让启动器覆盖全屏；
+            // 但不能高到盖住输入法候选窗——候选窗在 .popUpMenu(101)，
+            // 之前用 .screenSaver(1000) 把候选框整个压在了下面，
+            // 表现为「搜索框无法输入中文」：候选词根本看不见。
+            window.level = NSWindow.Level(rawValue: 100)
             window.collectionBehavior = [.canJoinAllSpaces, .stationary]
             self.window = window
             installMonitors()
