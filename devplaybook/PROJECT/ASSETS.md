@@ -28,6 +28,10 @@
 | 名称 | 路径 | 用途 | 备注 |
 |---|---|---|---|
 | StatusBarPanelController | Sources/Services/StatusBarPanelController.swift | 菜单栏状态项 + 非激活下拉面板（点击外部自动收起） | 替代 MenuBarExtra(.window)，修复偏好设置无响应 |
+| QuarantineService | Sources/Services/QuarantineService.swift | 读取/清除 `com.apple.quarantine` | ad-hoc 签名分发必需，见 ADR-001 |
+| DockService | Sources/Services/DockService.swift | 读写程序坞 `persistent-apps`，实现固定/取消固定 | 按标准化路径比对，右键时实时读取状态 |
+| LaunchOrigin | Sources/Services/LaunchOrigin.swift | 用 utmpx 登录时间判断本次是否为登录项启动 | 不能用 autoStart 偏好代替，见 ADR-002 |
+| IconHitGeometry | Sources/Models/IconHitGeometry.swift | 图块命中几何（图标 + 名称 + 连接带） | 纯 CoreGraphics，可单测；收紧留白误触 |
 
 ---
 

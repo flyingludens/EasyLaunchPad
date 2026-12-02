@@ -116,6 +116,8 @@ curl -fsSL https://raw.githubusercontent.com/flyingludens/EasyLaunchPad/main/scr
 xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
+排查过程与实测数据见 [`docs/gatekeeper.md`](docs/gatekeeper.md)。
+
 应用自身也会在每次成功启动后清除该属性（`QuarantineService`），
 自动更新替换新包后同样会清（`UpdateInstaller`），所以只需处理第一次启动。
 

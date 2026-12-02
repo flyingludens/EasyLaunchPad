@@ -37,6 +37,11 @@ Icons now respond only where they are actually drawn, right-click opens a real c
 - **⌘, ⌘. ⌘/ 等标点键显示成 `Key 43`** / Punctuation and keypad keys now display readable names
 - **只按 ⇧ 的字母键可被注册**：会全局占用 ⇧A，导致所有应用无法输入大写 A / Shift-only letter combinations are rejected; registering ⇧A would block typing uppercase A system-wide
 
+### 文档 / Docs
+
+- 新增 `docs/gatekeeper.md`：Gatekeeper 分发问题的完整排查记录，含隔离属性传播的实测数据（DMG 内干净、复制出挂载卷即被污染）、`spctl` 判定与实际启动结果的对照、amfid 的 `-423` 报错原文、App Translocation 的影响，以及自签名证书被否掉的原因。附可复现的验证命令。
+- `devplaybook/SPEC/ADR.md` 补三条决策记录：ADR-001 用安装时清除隔离属性解决无开发者账号的分发拦截；ADR-002 用登录时间而非用户偏好判断启动来源；ADR-003 命中区域收紧到图标与名称本体。
+
 ### 变更 / Changed
 
 - 打 DMG 时固定 ad-hoc 签名并校验签名完整性，签名不完整直接失败，避免发出「装好必定报已损坏」的包 / The DMG script now pins ad-hoc signing and verifies signature integrity, failing the build rather than shipping a bundle that will always report "damaged"

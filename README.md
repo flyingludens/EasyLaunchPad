@@ -116,6 +116,8 @@ so "drag the icon into Applications" always fails without a Developer ID.
 xattr -dr com.apple.quarantine /Applications/EasyLaunchPad.app
 ```
 
+See [`docs/gatekeeper.md`](docs/gatekeeper.md) for the investigation log and measurements.
+
 The app also clears the attribute itself after every successful launch (`QuarantineService`),
 and after replacing its bundle during an auto-update (`UpdateInstaller`), so only the very
 first launch needs this.
