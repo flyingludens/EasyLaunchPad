@@ -53,6 +53,17 @@ struct GridGeometry: Equatable {
         )
     }
 
+    /// 松手时的位移换算：把「指针下的视觉位置」换成相对落点槽位中心的位移。
+    ///
+    /// 重排之后被拖图块的布局会移到落点，位移必须同步换成相对落点的值，
+    /// 否则会先按旧槽位算出一个偏移量——画面上就是先横向跳一下再落位。
+    static func landingOffset(visualCenter: CGPoint, targetCenter: CGPoint) -> CGSize {
+        CGSize(
+            width: visualCenter.x - targetCenter.x,
+            height: visualCenter.y - targetCenter.y
+        )
+    }
+
     /// 让位位移：换位预览时，`from` 与 `to` 之间的图块要挪一格给被拖的让位。
     /// 返回相对自身槽位的位移，被拖的那个（`from`）以及范围外的返回零。
     ///

@@ -71,4 +71,31 @@ final class GridShiftTests: XCTestCase {
             XCTAssertEqual(shift, step, "index \(index) 位移错误")
         }
     }
+
+    /// 落点换算的不变量：重排之后「落点 + 位移」必须等于松手瞬间的视觉位置，
+    /// 否则松手会先横向跳一下再落位。
+    func testLandingOffsetKeepsVisualPosition() {
+        let visual = CGPoint(x: 640, y: 320)
+        let target = geometry.slotCenter(9)
+        let landing = GridGeometry.landingOffset(visualCenter: visual, targetCenter: target)
+        let restored = CGPoint(x: target.x + landing.width, y: target.y + landing.height)
+        XCTAssertEqual(restored, visual)
+    }
+
+    /// 从旧槽位直接拿位移去配新槽位，差值正好是两槽位之差——
+    /// 这正是「先偏左/右再落位」那个跳变的量。
+    func testOldOffsetAgainstNewSlotShowsTheJump() {
+        let visual = CGPoint(x: 640, y: 320)
+        let oldSlot = geometry.slotCenter(5)
+        let newSlot = geometry.slotCenter(9)
+        let oldOffset = CGSize(width: visual.x - oldSlot.x, height: visual.y - oldSlot.y)
+        let landing = GridGeometry.landingOffset(visualCenter: visual, targetCenter: newSlot)
+
+        XCTAssertNotEqual(oldOffset, landing)
+        XCTAssertEqual(
+            landing.width - oldOffset.width,
+            oldSlot.x - newSlot.x,
+            "差值就是两槽位横坐标之差"
+        )
+    }
 }

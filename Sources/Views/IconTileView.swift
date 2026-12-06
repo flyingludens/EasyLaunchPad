@@ -201,27 +201,34 @@ struct IconTileView: View {
             }
             .onEnded { value in
                 guard dragging else { return }
-                // 先把位移换算到落点槽位：布局马上就要重排到 target，
-                // 不换算的话图标会先闪到新槽位再带着旧位移跑一次。
-                if let landingCenter {
-                    let visual = CGPoint(
-                        x: slotCenterPage.x + pointerDelta.width,
-                        y: slotCenterPage.y + pointerDelta.height
-                    )
-                    pointerDelta = CGSize(
-                        width: visual.x - landingCenter.x,
-                        height: visual.y - landingCenter.y
-                    )
-                }
                 dragging = false
-                onDragEnded?(value.location)
-                // 下一帧再收位移：先让「换算到落点的位移」落地，
-                // 动画才能从它开始；同一帧内写两次会从旧位移开始动画，
-                // 表现为先闪到新槽位再滑回来。
-                DispatchQueue.main.async {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+
+                let visual = CGPoint(
+                    x: slotCenterPage.x + pointerDelta.width,
+                    y: slotCenterPage.y + pointerDelta.height
+                )
+
+                // 换算落点位移、以及父视图的换数组，必须落在同一个「禁动画」事务里。
+                // 只写其中一半会让动画从旧的渲染值起步：布局已经移到落点，
+                // 位移却还是相对旧槽位算的，画面先横向跳一格再滑回来。
+                // 跨页时拿不到落点中心，直接归零（宁可瞬移也不跳）。
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    if let landingCenter {
+                        pointerDelta = GridGeometry.landingOffset(
+                            visualCenter: visual,
+                            targetCenter: landingCenter
+                        )
+                    } else {
                         pointerDelta = .zero
                     }
+                    onDragEnded?(value.location)
+                }
+
+                // 从落点位移收回 0：图标从指针位置滑进格子
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                    pointerDelta = .zero
                 }
             }
     }

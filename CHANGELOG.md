@@ -6,6 +6,14 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.7] - 2026-12-07
+
+### 修复 / Fixed
+
+- 松手落位时图标先横向偏一格再滑上去。原因：落位要先把位移从「相对旧槽位」换算成「相对落点」，再让父视图换数组；这两件事当时被拆在两个事务里，且清零动画放到下一运行回合才装。动画从**上一帧的渲染值**（相对旧槽位的位移）起步，而布局已经移到落点，两者相差一个槽位宽度，画面上就是先横跳再落位。
+  现在换算与换数组在同一个「禁动画」事务里完成，紧接着把位移弹回 0；Spring 的起点就是换算后的落点位移，视觉位置连续。跨页时拿不到落点槽位中心，直接归零瞬移，也不跳。
+  The icon shifted sideways before settling on drop. Landing requires converting the offset from "relative to the old slot" to "relative to the target slot", then swapping the array; those were split across transactions and the settle animation was installed a runloop later. The animation started from the previously rendered value (relative to the old slot) while the layout had already moved, so it began one slot width away. Now the conversion and the array swap happen in the same animations-disabled transaction, then the offset springs to zero, so the visual position stays continuous. Cross-page drops have no target center and snap instead, which never jumps.
+
 ## [2.7.6] - 2026-12-07
 
 ### 修复 / Fixed
