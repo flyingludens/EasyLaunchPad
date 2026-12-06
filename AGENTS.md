@@ -26,10 +26,11 @@ xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 
 1. `project.yml` 更新 `MARKETING_VERSION`
 2. `./scripts/build-pkg.sh` 打包，记录 SHA-256
-3. `gh release create vX.Y.Z` 上传资产，notes 附校验和
-4. 更新 `Casks/e/easylaunchpad.rb` 的 `version` 与 `sha256`（Homebrew tap 指向本仓库）
-5. 更新 `CHANGELOG.md`
-6. `git push`（含 tag）
+3. `./scripts/release-manifest.sh` 生成 `build/latest.json`——应用内更新的取数入口，**必须随 Release 上传**
+4. `gh release create vX.Y.Z` 上传 PKG 与 `latest.json`，notes 附校验和（2.7.x 过渡期另附 DMG，给 2.6.x 的旧更新器）
+5. 更新 `Casks/e/easylaunchpad.rb` 的 `version` 与 `sha256`（Homebrew tap 指向本仓库）
+6. 更新 `CHANGELOG.md`
+7. `git push`（含 tag）
 
 ## 分发方式
 

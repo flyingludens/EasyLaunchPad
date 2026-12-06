@@ -6,6 +6,23 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.1] - 2026-12-07
+
+### 修复 / Fixed
+
+- 检查更新报「网络请求失败」。根因是 GitHub 未认证 API 限流 60 次/小时且**按出口 IP 计数**：走系统代理时这个额度由同一个代理出口上的所有用户共享，被用光后请求拿 `403 rate limit exceeded`，重试也不会立刻好转。本机实测经代理请求 API 长期 403，而 Release 的普通下载端点正常。
+  之前只有笼统的 HTTP 失败文案，看不出是限流。现在：
+  - **优先读发布清单** `releases/latest/download/latest.json`（普通下载端点，不占 API 配额），内容为 `{tag, package, sha256}`，由 `scripts/release-manifest.sh` 生成并随 Release 上传；
+  - API 作为第二级来源，带 `If-None-Match`，304 按 GitHub 规则不计入限流；
+  - 成功获取过 Release 后写入缓存（tag、下载地址、SHA-256，24 小时内有效），两级都失败时用它兜底；
+  - 403/429 明确报「限流」并给出可重试时间，不再混在「网络请求失败」里。
+  Checking for updates failed with "network request failed". The GitHub unauthenticated API limit is 60/hour **per egress IP**; behind a system proxy that quota is shared by everyone on the same proxy egress, so the request gets `403 rate limit exceeded` and retrying does not immediately help. The old code showed a generic HTTP failure, which hid the cause. The updater now reads a release manifest at `releases/latest/download/latest.json` first (a plain download endpoint, not the rate-limited API), falls back to the API with `If-None-Match` (a 304 does not count against the limit), and keeps a 24h cache of the last good release (tag, URL, SHA-256) as the final fallback. 403/429 is reported as rate limiting with a retry time instead of a generic network error. The manifest is produced by `scripts/release-manifest.sh` and uploaded with every release.
+
+### 说明 / Notes
+
+- 本版仍附带过渡 DMG：2.6.x 里的旧更新器只认 DMG。
+  This release still ships the transitional DMG because 2.6.x builds only understand DMG.
+
 ## [2.7.0] - 2026-12-07
 
 ### 变更 / Changed

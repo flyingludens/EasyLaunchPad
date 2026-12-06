@@ -80,6 +80,48 @@ final class UpdateCheckerParsingTests: XCTestCase {
         }
     }
 
+    // MARK: - 发布清单（限流期间的主入口）
+
+    private func manifest(tag: String = "v2.7.1", asset: String = "EasyLaunchPad-2.7.1.pkg", sha: String? = nil) -> Data {
+        """
+        {"tag": "\(tag)", "package": "\(asset)", "sha256": "\(sha ?? validSHA)"}
+        """.data(using: .utf8)!
+    }
+
+    func testManifestBuildsAssetURLFromConvention() throws {
+        let release = try UpdateChecker.parseManifest(manifest())
+        XCTAssertEqual(release.tag, "v2.7.1")
+        XCTAssertEqual(release.sha256, validSHA)
+        XCTAssertEqual(
+            release.packageURL.absoluteString,
+            "https://github.com/flyingludens/EasyLaunchPad/releases/download/v2.7.1/EasyLaunchPad-2.7.1.pkg"
+        )
+    }
+
+    func testManifestRejectsNonPKGAsset() {
+        XCTAssertThrowsError(try UpdateChecker.parseManifest(manifest(asset: "EasyLaunchPad-2.7.1.dmg"))) { error in
+            guard case UpdateError.noRelease = error else {
+                return XCTFail("期望 noRelease，实际 \(error)")
+            }
+        }
+    }
+
+    func testManifestRejectsBadDigest() {
+        XCTAssertThrowsError(try UpdateChecker.parseManifest(manifest(sha: "deadbeef"))) { error in
+            guard case UpdateError.noRelease = error else {
+                return XCTFail("期望 noRelease，实际 \(error)")
+            }
+        }
+    }
+
+    func testManifestRejectsUnparsableTag() {
+        XCTAssertThrowsError(try UpdateChecker.parseManifest(manifest(tag: "latest"))) { error in
+            guard case UpdateError.noRelease = error else {
+                return XCTFail("期望 noRelease，实际 \(error)")
+            }
+        }
+    }
+
     func testMalformedJSONIsReportedAsNoRelease() {
         XCTAssertThrowsError(try UpdateChecker.parse(Data("not json".utf8))) { error in
             guard case UpdateError.noRelease = error else {
