@@ -2,7 +2,12 @@ import AppKit
 import CryptoKit
 import Foundation
 
-/// 下载、校验并安装更新（DMG 挂载 → 安全替换 → 重启）。
+/// 下载、校验并安装更新（PKG 展开 → 安全替换 → 重启）。
+///
+/// 安装包用 PKG 而不是 DMG：PKG 已经是唯一发布格式，应用内更新读同一份资产，
+/// 不会再出现「Release 里没有 DMG，检查更新直接失败」。
+/// 展开走 `pkgutil --expand-full`，不执行包里的安装脚本——替换由本类完成，
+/// 不需要 root 权限，也不会弹管理员授权框。
 @MainActor
 final class UpdateInstaller {
     static let shared = UpdateInstaller()
@@ -15,7 +20,7 @@ final class UpdateInstaller {
         return fileManager.isWritableFile(atPath: bundleURL.deletingLastPathComponent().path)
     }
 
-    /// 流式下载 DMG（实时进度回调），校验 SHA-256 后返回本地文件路径。
+    /// 流式下载 PKG（实时进度回调），校验 SHA-256 后返回本地文件路径。
     func download(_ release: ReleaseInfo, progressHandler: @escaping @Sendable (Double) -> Void) async throws -> URL {
         let delegate = ProgressDownloadDelegate(progressHandler: progressHandler)
         let session = URLSession(configuration: .ephemeral, delegate: delegate, delegateQueue: nil)
@@ -23,7 +28,7 @@ final class UpdateInstaller {
 
         let (tempURL, response): (URL, URLResponse) = try await withCheckedThrowingContinuation { continuation in
             delegate.continuation = continuation
-            session.downloadTask(with: URLRequest(url: release.dmgURL)).resume()
+            session.downloadTask(with: URLRequest(url: release.packageURL)).resume()
         }
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             throw UpdateError.network((response as? HTTPURLResponse)?.statusCode ?? -1)
@@ -34,39 +39,38 @@ final class UpdateInstaller {
             throw UpdateError.checksumMismatch
         }
         let destination = fileManager.temporaryDirectory
-            .appendingPathComponent("EasyLaunchPad-\(release.version).dmg")
+            .appendingPathComponent("EasyLaunchPad-\(release.version).pkg")
         try? fileManager.removeItem(at: destination)
         try fileManager.moveItem(at: tempURL, to: destination)
         return destination
     }
 
-    /// 挂载 DMG、提取应用、安全替换当前应用，返回是否成功。
+    /// 展开 PKG、取出其中的应用、安全替换当前应用，返回是否成功。
     @discardableResult
-    func install(from dmgURL: URL) throws -> Bool {
+    func install(from packageURL: URL) throws -> Bool {
         let target = Bundle.main.bundleURL
 
-        let base = fileManager.temporaryDirectory.appendingPathComponent("EasyLaunchPad-update-\(UUID().uuidString)")
-        let mountPoint = base.appendingPathComponent("mnt")
+        let base = fileManager.temporaryDirectory
+            .appendingPathComponent("EasyLaunchPad-update-\(UUID().uuidString)")
+        let expanded = base.appendingPathComponent("expanded")
         let staging = base.appendingPathComponent("EasyLaunchPad.app")
-        try fileManager.createDirectory(at: mountPoint, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: base, withIntermediateDirectories: true)
 
-        defer {
-            detach(mountPoint)
-            try? fileManager.removeItem(at: base)
-        }
+        defer { try? fileManager.removeItem(at: base) }
 
-        // 挂载 DMG
-        let attach = Process()
-        attach.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        attach.arguments = ["attach", "-nobrowse", "-quiet", dmgURL.path, "-mountpoint", mountPoint.path]
-        try attach.run()
-        attach.waitUntilExit()
-        guard attach.terminationStatus == 0 else { throw UpdateError.mountFailed }
+        // 展开安装包（不执行 Scripts：preinstall/postinstall 是给 Installer 用的，
+        // 这里自己完成替换，避免把 root 权限引入应用内更新）
+        let expand = Process()
+        expand.executableURL = URL(fileURLWithPath: "/usr/sbin/pkgutil")
+        expand.arguments = ["--expand-full", packageURL.path, expanded.path]
+        try expand.run()
+        expand.waitUntilExit()
+        guard expand.terminationStatus == 0 else { throw UpdateError.expandFailed }
 
-        // 提取应用到暂存目录
-        let mountedApp = mountPoint.appendingPathComponent("EasyLaunchPad.app")
-        guard fileManager.fileExists(atPath: mountedApp.path) else { throw UpdateError.appNotFound }
-        try fileManager.copyItem(at: mountedApp, to: staging)
+        // 取出应用放到暂存目录
+        let payloadApp = expanded.appendingPathComponent("Payload/EasyLaunchPad.app")
+        guard fileManager.fileExists(atPath: payloadApp.path) else { throw UpdateError.appNotFound }
+        try fileManager.copyItem(at: payloadApp, to: staging)
 
         // 安全替换：唯一化备份名（避免与历史遗留目录冲突）→ 新包就位 → 清理；失败则回滚
         let backup = target.deletingLastPathComponent()
@@ -81,9 +85,8 @@ final class UpdateInstaller {
             try? fileManager.moveItem(at: backup, to: target)
             throw UpdateError.installFailed(error.localizedDescription)
         }
-        // 新包从挂载的 DMG 复制而来，可能带着隔离属性。
-        // 带着它启动会被 Gatekeeper 拦下（「已损坏」/「无法验证」），
-        // 所以替换成功后立刻清掉。
+        // 新包可能带着隔离属性。带着它启动会被 Gatekeeper 拦下
+        // （「已损坏」/「无法验证」），所以替换成功后立刻清掉。
         QuarantineService.strip(from: target)
         try? fileManager.removeItem(at: backup)
         cleanupLegacyBackups(at: target.deletingLastPathComponent())
@@ -121,13 +124,6 @@ final class UpdateInstaller {
         NSApp.terminate(nil)
     }
 
-    private func detach(_ mountPoint: URL) {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
-        task.arguments = ["detach", "-quiet", mountPoint.path]
-        guard (try? task.run()) != nil else { return }
-        task.waitUntilExit()
-    }
 }
 
 /// URLSession 下载委托：转发实时进度，桥接 async/await 结果。
@@ -142,7 +138,7 @@ private final class ProgressDownloadDelegate: NSObject, URLSessionDownloadDelega
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let destination = FileManager.default.temporaryDirectory
-            .appendingPathComponent("EasyLaunchPad-download-\(UUID().uuidString).dmg")
+            .appendingPathComponent("EasyLaunchPad-download-\(UUID().uuidString).pkg")
         try? FileManager.default.removeItem(at: destination)
         try? FileManager.default.moveItem(at: location, to: destination)
         downloadedURL = destination

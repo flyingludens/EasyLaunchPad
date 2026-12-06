@@ -108,7 +108,7 @@ final class UpdateManager: ObservableObject {
         Task { [weak self] in
             guard let self else { return }
             do {
-                let dmg = try await self.installer.download(release) { [weak self] fraction in
+                let package = try await self.installer.download(release) { [weak self] fraction in
                     Task { @MainActor [weak self] in
                         guard let self, self.downloadToken == token else { return }
                         self.downloadProgress = min(max(fraction, 0), 1)
@@ -117,7 +117,7 @@ final class UpdateManager: ObservableObject {
                 guard self.downloadToken == token else { return }
                 self.downloadProgress = 1
                 self.state = .installing(release)
-                try self.installer.install(from: dmg)
+                try self.installer.install(from: package)
                 self.installer.relaunch()
             } catch {
                 guard self.downloadToken == token else { return }
