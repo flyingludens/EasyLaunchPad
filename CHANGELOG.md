@@ -6,6 +6,32 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.0] - 2026-12-07
+
+### 变更 / Changed
+
+- 呼出不再重建整棵视图树。窗口与 contentView 常驻，每次呼出只做一次状态复位（清搜索、复位选中、重放入场动画）。81 个应用下实测呼出路径 96 → 51 ms（同一进程内交替测量取中位数）。
+  Summoning no longer rebuilds the whole view tree. The window and its content view stay alive; each summon only resets transient state. Measured summon path dropped from 96 ms to 51 ms with 81 apps (interleaved A/B, median).
+- 图标预热按 CPU 核数分批并发，同一路径的在途请求合并。冷启动预热 71 → 16 ms。
+  Icon prewarming now runs in CPU-count batches and merges in-flight requests per path. Cold prewarm dropped from 71 ms to 16 ms.
+- 状态复位改为先比对再写。一次多余的 `@State` 写入会让 81 个图块的 body 全部重算，实测这一项就把复用路径从 85 ms 压到 51 ms。
+  State resets compare before writing. One redundant `@State` write re-evaluates all 81 tile bodies; removing them alone took the reuse path from 85 ms to 51 ms.
+
+### 修复 / Fixed
+
+- 应用内更新读不到更新包。Release 自 2.6.1 起只发 PKG，而更新器仍在找 DMG，检查更新必然以「未找到 DMG 资产」失败。现在下载并校验 PKG，用 `pkgutil --expand-full` 取出应用后原地替换，不需要 root，也不弹管理员授权。
+  In-app update could not find a package. Releases since 2.6.1 ship PKG only while the updater still looked for a DMG, so every check failed with "no DMG asset". It now downloads and verifies the PKG and extracts the app with `pkgutil --expand-full`, replacing it in place without root or an admin prompt.
+
+### 说明 / Notes
+
+- 本版 Release 额外附带一个过渡用 DMG：已安装的 2.6.x 里带的仍是旧更新器，只认 DMG。2.7.0 起只发 PKG，DMG 不再出现在后续版本。
+  This release also ships a transitional DMG: installed 2.6.x builds still carry the old DMG-only updater. From 2.7.0 on, only PKG is published.
+
+### 测试 / Tests
+
+- 新增 `Tests/PerfBenchTests.swift`（可复跑的性能对照）与 `Tests/UpdateCheckerParsingTests.swift`（Release 资产形状覆盖：缺 digest、只有 DMG、非 SHA-256）。
+  Added `Tests/PerfBenchTests.swift` (re-runnable perf comparison) and `Tests/UpdateCheckerParsingTests.swift` (release asset shapes: missing digest, DMG-only, non-SHA-256).
+
 ## [2.6.2] - 2026-12-03
 
 ### 变更 / Changed
