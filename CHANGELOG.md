@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.5] - 2026-12-07
+
+### 变更 / Changed
+
+- 换位不再过于灵敏。判定从「指针落在哪一格」改为「被拖图标中心相对当前槽位中心的位移」，并且必须越过半格再加 12pt 余量才换；往回拖要走同样距离才退回。指针贴着图标边缘抓取时，以前图标刚动、指针先过界就换位，现在要图标本体明显压到目标格上。
+  Slot switching is no longer hair-triggered. The decision now uses the dragged icon's center relative to its current slot center, and requires crossing half a cell plus a 12pt margin; returning needs the same distance. Grabbing near the icon's edge used to switch slots as soon as the pointer crossed, before the icon did.
+- 拖动有动效了：抓起的图标轻微放大并带投影（0.12s）；其余图标用 0.18s 缓动滑动让位；被拖图标用同一曲线反向收缩自身位移，因此滑动过程中仍钉在指针上。
+  Dragging now has motion: the lifted icon scales slightly with a shadow (0.12s), the other icons slide with a 0.18s ease, and the dragged icon cancels its own offset with the same curve so it stays pinned to the pointer while everything moves.
+
 ## [2.7.4] - 2026-12-07
 
 ### 变更 / Changed

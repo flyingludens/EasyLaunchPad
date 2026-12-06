@@ -333,24 +333,38 @@ struct EasyLaunchPadView: View {
         dragAppID = app.id
     }
 
-    private func handleDragMove(_ app: AppItem, at location: CGPoint) {
+    private func handleDragMove(_ app: AppItem, at pointer: CGPoint, center: CGPoint) {
         guard var list = reorderList, let dragID = dragAppID else { return }
-        schedulePageFlip(at: location)
+        // 边缘翻页看指针，换位判定看图标中心：贴边时指针已经出格，
+        // 但图标还在格子里，用中心才不会误翻/误换。
+        schedulePageFlip(at: pointer)
+
         let perPage = max(1, controller.gridLayout.perPage)
-        guard let from = list.firstIndex(where: { $0.id == dragID }),
-              let slot = gridGeometry.slotIndex(at: location, maxSlots: list.count)
+        let pageStart = selection.pageIndex * perPage
+        let pageCount = min(perPage, max(0, list.count - pageStart))
+        guard pageCount > 0,
+              let from = list.firstIndex(where: { $0.id == dragID }),
+              from >= pageStart, from < pageStart + pageCount
         else { return }
-        let target = min(selection.pageIndex * perPage + slot, list.count - 1)
+
+        guard let localTarget = gridGeometry.targetSlot(
+            from: from - pageStart,
+            center: center,
+            maxSlots: pageCount
+        ) else { return }
+
+        let target = min(pageStart + localTarget, list.count - 1)
         guard target != from else { return }
 
-        // 换位预览：重排必须是瞬时的（不套 withAnimation）。
-        // 一旦布局带 0.18s 动画，被拖图块的中心在动画期间既不是旧槽位
-        // 也不是新槽位，跟随偏移算不准，图标就会从指针下面漂走。
-        // 拖动位移本身仍按「指针 − 新槽位中心」同帧重算，所以换位不抖。
-        let item = list.remove(at: from)
-        list.insert(item, at: min(target, list.count))
-        reorderList = list
-        rebuildPages(apps: list)
+        // 让位带 0.18s 动画；被拖图块用同一曲线反向收缩位移
+        // （见 IconTileView 里 value: slotCenterPage 的 animation），
+        // 所以它能跟着布局一起动而仍然钉在指针上。
+        withAnimation(.easeInOut(duration: 0.18)) {
+            let item = list.remove(at: from)
+            list.insert(item, at: min(target, list.count))
+            reorderList = list
+            rebuildPages(apps: list)
+        }
     }
 
     private func handleDragEnd(_ app: AppItem, at location: CGPoint) {

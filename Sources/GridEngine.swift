@@ -53,6 +53,38 @@ struct GridGeometry: Equatable {
         )
     }
 
+    /// 换位判定：以图块中心相对**当前槽位中心**的位移来算，
+    /// 必须越过半格再加 `margin` 才换位。
+    ///
+    /// 直接用「指针落在哪一格」会把灵敏度拉满：指针擦过边界就换位，
+    /// 图标还没到目标位置，列表已经动了。这里改成对称阈值，
+    /// 往回拖也要越过同样的距离才退回。
+    func targetSlot(
+        from current: Int,
+        center: CGPoint,
+        maxSlots: Int,
+        margin: CGFloat = 12
+    ) -> Int? {
+        guard maxSlots > 0 else { return nil }
+        let cols = max(1, columns)
+        let clampedCurrent = min(max(0, current), maxSlots - 1)
+        let origin = slotCenter(clampedCurrent)
+        let currentCol = clampedCurrent % cols
+        let currentRow = clampedCurrent / cols
+
+        var col = currentCol
+        var row = currentRow
+        if abs(center.x - origin.x) > cellWidth / 2 + margin {
+            col = min(max(0, currentCol + (center.x > origin.x ? 1 : -1)), cols - 1)
+        }
+        if abs(center.y - origin.y) > cellHeight / 2 + margin {
+            row = max(0, currentRow + (center.y > origin.y ? 1 : -1))
+        }
+
+        let target = min(row * cols + col, maxSlots - 1)
+        return target == clampedCurrent ? nil : target
+    }
+
     /// 命中测试：页面坐标 → 页内槽位索引；越界收敛到 `[0, maxSlots)`。
     func slotIndex(at point: CGPoint, maxSlots: Int) -> Int? {
         guard columns > 0, maxSlots > 0 else { return nil }

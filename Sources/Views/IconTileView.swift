@@ -45,7 +45,9 @@ struct IconTileView: View {
     /// 图块中心在页面坐标空间中的位置（换位后由父视图更新）。
     var slotCenterPage: CGPoint = .zero
     var onDragStarted: ((CGPoint) -> Void)? = nil
-    var onDragMoved: ((CGPoint) -> Void)? = nil
+    /// 指针位置与图块中心（都相对页面坐标）。换位判定用中心：
+    /// 以指针判定会在图标还没到目标位置时就换位。
+    var onDragMoved: ((_ pointer: CGPoint, _ center: CGPoint) -> Void)? = nil
     var onDragEnded: ((CGPoint) -> Void)? = nil
 
     @State private var icon: NSImage?
@@ -128,7 +130,19 @@ struct IconTileView: View {
         .background { gridOriginReader }
         .rotationEffect(.degrees(jiggle))
         .offset(x: jiggle * 0.55)
+        // 抓起来时轻微放大 + 投影：拖动过程要有「拿在手里」的反馈
+        .scaleEffect(dragging ? 1.05 : 1)
+        .shadow(
+            color: .black.opacity(dragging ? 0.35 : 0),
+            radius: dragging ? 12 : 0,
+            y: dragging ? 8 : 0
+        )
+        .animation(.easeOut(duration: 0.12), value: dragging)
         .offset(followOffset)
+        // 换位时用与布局动画相同的曲线（0.18 easeInOut）收缩位移：
+        // 布局从旧槽位滑到新槽位，位移同量反向滑，两者相加仍是「指针下的固定点」，
+        // 所以别的图块滑动让位、被拖的这个不漂。
+        .animation(dragging ? .easeInOut(duration: 0.18) : nil, value: slotCenterPage)
         .opacity(entered ? 1 : 0)
         .offset(y: entered ? 0 : 40)
         .scaleEffect(entered ? 1 : 0.85)
@@ -181,7 +195,7 @@ struct IconTileView: View {
                     onDragStarted?(value.location)
                 }
                 pointer = value.location
-                onDragMoved?(value.location)
+                onDragMoved?(value.location, follow?.visualCenter(pointer: value.location) ?? value.location)
             }
             .onEnded { value in
                 guard dragging else { return }

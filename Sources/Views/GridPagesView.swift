@@ -25,7 +25,7 @@ struct GridPagesView: View {
     let gridOriginPage: CGPoint
     let onGridOrigin: (CGPoint) -> Void
     let onDragStart: (AppItem, CGPoint) -> Void
-    let onDragMove: (AppItem, CGPoint) -> Void
+    let onDragMove: (AppItem, CGPoint, CGPoint) -> Void
     let onDragEnd: (AppItem, CGPoint) -> Void
     let onSelect: (AppItem) -> Void
     let onBadge: (AppItem) -> Void
@@ -91,7 +91,7 @@ struct GridPageView: View {
     let dragAppID: String?
     let gridOriginPage: CGPoint
     let onDragStart: (AppItem, CGPoint) -> Void
-    let onDragMove: (AppItem, CGPoint) -> Void
+    let onDragMove: (AppItem, CGPoint, CGPoint) -> Void
     let onDragEnd: (AppItem, CGPoint) -> Void
     let selectedIndex: Int?
     let onSelect: (AppItem) -> Void
@@ -134,7 +134,7 @@ struct GridPageView: View {
                     reportsGridOrigin: index == 0,
                     slotCenterPage: geometry.slotCenter(index),
                     onDragStarted: dragEnabled ? { onDragStart(app, $0) } : nil,
-                    onDragMoved: dragEnabled ? { onDragMove(app, $0) } : nil,
+                    onDragMoved: dragEnabled ? { pointer, center in onDragMove(app, pointer, center) } : nil,
                     onDragEnded: dragEnabled ? { onDragEnd(app, $0) } : nil
                 )
             }
