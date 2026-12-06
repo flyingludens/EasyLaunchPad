@@ -21,6 +21,10 @@ struct EasyLaunchPadView: View {
     // 拖拽排序状态（跟随偏移由被拖图块局部管理，父视图只在换位/翻页时更新）
     @State private var reorderList: [AppItem]?
     @State private var dragAppID: String?
+    /// 拖动浮层：几何（抓取偏移）与视觉副本，按指针独立摆放，不参与网格布局。
+    @State private var dragOverlay: DragOverlayGeometry?
+    @State private var dragOverlayApp: AppItem?
+    @State private var dragOverlayCenter: CGPoint = .zero
     @State private var gridOrigin: CGPoint = .zero
     @State private var pageFlipWork: DispatchWorkItem?
     @State private var pendingFlipDirection: GridDirection?
@@ -84,6 +88,8 @@ struct EasyLaunchPadView: View {
                     animationEnabled: settings.iconEntryAnimation,
                     dragEnabled: searchText.trimmingCharacters(in: .whitespaces).isEmpty,
                     dragAppID: dragAppID,
+                    overlayApp: dragOverlayApp,
+                    overlayCenter: dragOverlayCenter,
                     gridOriginPage: gridOrigin,
                     onGridOrigin: { gridOrigin = $0 },
                     onDragStart: handleDragStart,
@@ -137,6 +143,7 @@ struct EasyLaunchPadView: View {
             pendingFlipDirection = nil
             dragAppID = nil
             reorderList = nil
+            clearDragVisuals()
         }
         .onChange(of: controller.deleteMode) { _, enabled in
             syncJiggleTimer(enabled: enabled)
@@ -198,6 +205,8 @@ struct EasyLaunchPadView: View {
         if swipeDelta != 0 { swipeDelta = 0 }
         if dragAppID != nil { dragAppID = nil }
         if reorderList != nil { reorderList = nil }
+        // 拖拽若被页面切换/隐藏打断，onEnded 不会来，浮层和「隐身本体」得在这里收掉
+        if dragOverlayApp != nil || dragOverlay != nil { clearDragVisuals() }
         cancelPageFlip()
         rebuildPages()
         refreshPinnedState()
@@ -328,13 +337,25 @@ struct EasyLaunchPadView: View {
         // 搜索过滤时列表不是完整集合，禁用拖拽排序
         guard searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         let source = catalog.apps
-        guard source.contains(where: { $0.id == app.id }) else { return }
+        guard let index = source.firstIndex(where: { $0.id == app.id }) else { return }
         reorderList = source
         dragAppID = app.id
+        // 用抓取瞬间的实际槽位中心算偏移：抓哪算哪，全程保持。
+        // 之后图块位置只取决于指针，不再读列表顺序——这正是换位时
+        // 「两个图标一起动」的根因。
+        let perPage = max(1, controller.gridLayout.perPage)
+        let localIndex = max(0, min(index - selection.pageIndex * perPage, perPage - 1))
+        let center = gridGeometry.slotCenter(localIndex)
+        dragOverlay = DragOverlayGeometry(pointer: location, tileCenter: center)
+        dragOverlayApp = app
+        dragOverlayCenter = center
     }
 
     private func handleDragMove(_ app: AppItem, at location: CGPoint) {
         guard var list = reorderList, let dragID = dragAppID else { return }
+        if let dragOverlay {
+            dragOverlayCenter = dragOverlay.center(at: location)
+        }
         schedulePageFlip(at: location)
         let geo = gridGeometry
         let perPage = max(1, controller.gridLayout.perPage)
@@ -358,6 +379,7 @@ struct EasyLaunchPadView: View {
     private func handleDragEnd(_ app: AppItem, at location: CGPoint) {
         cancelPageFlip()
         lastDragEnd = Date()
+        clearDragVisuals()
         guard let list = reorderList, dragAppID != nil else {
             dragAppID = nil
             reorderList = nil
@@ -367,6 +389,14 @@ struct EasyLaunchPadView: View {
         reorderList = nil
         // 落盘并发布新顺序；onReceive 会以动画重建页面
         catalog.applyOrder(list.map(\.id))
+    }
+
+    /// 清掉拖动浮层状态。拖动结束、窗口隐藏、视图重建都要清，否则下次呼出
+    /// 会带着上一轮的浮层与「看不见的本体」出现。
+    private func clearDragVisuals() {
+        dragOverlay = nil
+        dragOverlayApp = nil
+        dragOverlayCenter = .zero
     }
 
     /// 拖到屏幕左右边缘停留时自动翻页（进入/离开边缘区域才重新排定，避免高频状态写入）。

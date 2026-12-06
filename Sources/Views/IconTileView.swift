@@ -42,18 +42,12 @@ struct IconTileView: View {
     var dragSpaceName: String? = nil
     var isDragged: Bool = false
     var reportsGridOrigin: Bool = false
-    /// 图块中心在页面坐标空间中的位置（换位后由父视图更新）。
-    var slotCenterPage: CGPoint = .zero
     var onDragStarted: ((CGPoint) -> Void)? = nil
     var onDragMoved: ((CGPoint) -> Void)? = nil
     var onDragEnded: ((CGPoint) -> Void)? = nil
 
     @State private var icon: NSImage?
     @State private var dragging = false
-    /// 指针到图块中心的固定偏移：抓哪算哪，拖动全程保持。
-    @State private var grabDelta: CGSize = .zero
-    @State private var lastLocation: CGPoint = .zero
-    @State private var followOffset: CGSize = .zero
 
     /// 名称富文本（搜索命中片段加粗高亮）。
     /// 不缓存：AttributedString 构造开销极小，而把缓存写回 @State 属于
@@ -120,8 +114,10 @@ struct IconTileView: View {
         .background { gridOriginReader }
         .rotationEffect(.degrees(jiggle))
         .offset(x: jiggle * 0.55)
-        .offset(followOffset)
-        .opacity(entered ? 1 : 0)
+        // 拖动中本体隐藏：位置改由父视图的浮层按指针摆放。
+        // 以前靠 .transaction 关掉动画，但图块的中心仍由网格布局决定，
+        // 换位时它跟着一起动，看起来就是「两个图标互换」。
+        .opacity(isDragged ? 0 : (entered ? 1 : 0))
         .offset(y: entered ? 0 : 40)
         .scaleEffect(entered ? 1 : 0.85)
         .zIndex(isDragged ? 1 : 0)
@@ -132,10 +128,6 @@ struct IconTileView: View {
             value: entered
         )
         .transition(.scale(scale: 0.6).combined(with: .opacity))
-        // 拖动中的图块排除一切动画：布局瞬时到位，跟随偏移保证指针贴合
-        .transaction { transaction in
-            if isDragged { transaction.animation = nil }
-        }
         .simultaneousGesture(dragGesture)
         // 右键菜单与左键共用同一命中形状：留白处既不启动也不弹菜单，
         // 避免「点留白误开应用」修好后右键又在留白处响应，行为不一致。
@@ -145,21 +137,9 @@ struct IconTileView: View {
                 IconContextMenuContent(app: app, actions: contextActions)
             }
         }
-        .onChange(of: slotCenterPage) { _, newCenter in
-            // 换位后布局位置变化，用当前指针位置重算偏移，抓取点保持不动
-            guard dragging else { return }
-            followOffset = followOffset(for: lastLocation, center: newCenter)
-        }
         .task(id: app.id) {
             icon = await IconStore.shared.icon(for: app.url)
         }
-    }
-
-    private func followOffset(for location: CGPoint, center: CGPoint) -> CGSize {
-        CGSize(
-            width: location.x + grabDelta.width - center.x,
-            height: location.y + grabDelta.height - center.y
-        )
     }
 
     /// 首个图块上报自身在页面坐标空间中的原点，供命中测试定位网格。
@@ -182,20 +162,13 @@ struct IconTileView: View {
                 guard onDragStarted != nil else { return }
                 if !dragging {
                     dragging = true
-                    grabDelta = CGSize(
-                        width: slotCenterPage.x - value.location.x,
-                        height: slotCenterPage.y - value.location.y
-                    )
                     onDragStarted?(value.location)
                 }
-                lastLocation = value.location
-                followOffset = followOffset(for: value.location, center: slotCenterPage)
                 onDragMoved?(value.location)
             }
             .onEnded { value in
                 guard dragging else { return }
                 dragging = false
-                followOffset = .zero
                 onDragEnded?(value.location)
             }
     }

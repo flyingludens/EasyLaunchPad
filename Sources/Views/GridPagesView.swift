@@ -22,6 +22,9 @@ struct GridPagesView: View {
     // 拖拽排序
     let dragEnabled: Bool
     let dragAppID: String?
+    /// 拖动中的图块视觉副本（由父视图按指针摆放），不参与网格布局。
+    let overlayApp: AppItem?
+    let overlayCenter: CGPoint
     let gridOriginPage: CGPoint
     let onGridOrigin: (CGPoint) -> Void
     let onDragStart: (AppItem, CGPoint) -> Void
@@ -49,6 +52,10 @@ struct GridPagesView: View {
                         spaceName: "gridPage-\(index)",
                         dragEnabled: dragEnabled,
                         dragAppID: dragAppID,
+                        overlayApp: overlayApp.map { app in
+                            page.contains(where: { $0.id == app.id }) ? app : nil
+                        } ?? nil,
+                        overlayCenter: overlayCenter,
                         gridOriginPage: gridOriginPage,
                         onDragStart: onDragStart,
                         onDragMove: onDragMove,
@@ -89,6 +96,9 @@ struct GridPageView: View {
     let spaceName: String
     let dragEnabled: Bool
     let dragAppID: String?
+    /// 拖动中的图块视觉副本（由父视图按指针摆放），不参与网格布局。
+    let overlayApp: AppItem?
+    let overlayCenter: CGPoint
     let gridOriginPage: CGPoint
     let onDragStart: (AppItem, CGPoint) -> Void
     let onDragMove: (AppItem, CGPoint) -> Void
@@ -98,17 +108,8 @@ struct GridPageView: View {
     let onBadge: (AppItem) -> Void
     let contextActions: ((AppItem) -> IconContextActions)?
 
-    private var geometry: GridGeometry {
-        GridGeometry(
-            columns: columns,
-            tileWidth: size.tileWidth,
-            tileHeight: size.tileHeight,
-            spacing: size.spacing,
-            origin: gridOriginPage
-        )
-    }
-
     var body: some View {
+        ZStack(alignment: .topLeading) {
         LazyVGrid(
             columns: Array(repeating: GridItem(.fixed(size.tileWidth), spacing: size.spacing), count: columns),
             spacing: size.spacing
@@ -132,12 +133,41 @@ struct GridPageView: View {
                     dragSpaceName: dragEnabled ? spaceName : nil,
                     isDragged: dragAppID == app.id,
                     reportsGridOrigin: index == 0,
-                    slotCenterPage: geometry.slotCenter(index),
                     onDragStarted: dragEnabled ? { onDragStart(app, $0) } : nil,
                     onDragMoved: dragEnabled ? { onDragMove(app, $0) } : nil,
                     onDragEnded: dragEnabled ? { onDragEnd(app, $0) } : nil
                 )
             }
+        }
+        // 拖动副本：脱离网格，只按指针摆放，因此换位动画与它无关。
+        // 位置变化必须显式关掉动画——换位的 withAnimation 会连带动画这里。
+        if let overlayApp {
+            let offset = DragOverlayGeometry.topLeftOffset(
+                forCenter: overlayCenter,
+                tileSize: CGSize(width: size.tileWidth, height: size.tileHeight)
+            )
+            IconTileView(
+                app: overlayApp,
+                isSelected: false,
+                highlight: "",
+                jiggle: 0,
+                deleteMode: false,
+                size: size,
+                entered: true,
+                revealDelay: 0,
+                animationEnabled: false,
+                action: {},
+                onBadge: {},
+                contextActions: nil,
+                isDragged: false,
+                reportsGridOrigin: false
+            )
+            .frame(width: size.tileWidth, height: size.tileHeight)
+            .offset(x: offset.width, y: offset.height)
+            .transaction { $0.animation = nil }
+            .allowsHitTesting(false)
+            .zIndex(1)
+        }
         }
         .coordinateSpace(name: spaceName)
     }

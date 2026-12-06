@@ -6,6 +6,15 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.2] - 2026-12-07
+
+### 修复 / Fixed
+
+- 拖动图标换位时，被拖动的图标自己也参与了换位动画，观感像「两个图标互换位置」，拖动过程缺乏稳定感。
+  根因是图块始终留在网格布局里：它的中心由列表顺序决定，换位时跟着一起动，`withAnimation` 的动画它同样吃得到（`.transaction` 只能清掉视图内部的动画，清不掉布局经手的那一段）。
+  现在拖动中的图块**脱离布局**：本体隐藏但继续持有拖拽手势，另有一个浮层按「指针位置 + 抓取瞬间偏移」直接摆放，换位多少次都不会重新读槽位；补位动画只作用于其余图块。浮层几何抽到 `DragOverlayGeometry` 并有单测；拖拽被切页或隐藏打断时浮层一并收起，不会留下隐身图块。
+  Dragging an icon also animated the dragged icon itself, so it read as "two icons swapping places" and felt unstable. The tile stayed in the grid flow, so its center came from the list order and moved with every reorder; `.transaction` could not cancel that part of the animation because the layout step belongs to the parent. The dragged tile now leaves the flow: the original stays hidden but keeps the drag gesture, while an overlay is placed purely from "pointer position + grab offset" and never re-reads a slot; only the other tiles animate into their new places. Overlay geometry lives in `DragOverlayGeometry` with unit tests, and an interrupted drag (page flip or hide) tears the overlay down instead of leaving an invisible tile behind.
+
 ## [2.7.1] - 2026-12-07
 
 ### 修复 / Fixed
