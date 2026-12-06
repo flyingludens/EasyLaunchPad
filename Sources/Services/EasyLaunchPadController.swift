@@ -16,6 +16,11 @@ final class EasyLaunchPadController: ObservableObject {
     private var settings: EasyLaunchPadSettings?
     private var cancellables: Set<AnyCancellable> = []
 
+    /// 推进「本次呼出」的序号。测试里也用它复现一次呼出触发的视图侧工作。
+    func advanceShowSequence() {
+        showSequence &+= 1
+    }
+
     /// The screen the launchpad currently targets (mouse screen at show time).
     private(set) var currentScreen: NSScreen?
 
@@ -47,6 +52,15 @@ final class EasyLaunchPadController: ObservableObject {
 
     @Published private(set) var gridLayout = GridLayout(columns: 10, rows: 6)
 
+    /// 每次呼出自增。视图靠它做「本次呼出」的重置（清搜索、复位选中、
+    /// 重放入场动画），因此 hosting view 可以常驻，不必每次重建。
+    @Published private(set) var showSequence = 0
+
+    /// 常驻的 hosting view。以前每次 show() 都新建一个、hide() 时置 nil，
+    /// 代价是每次呼出都要重新构造并首分布局整棵视图树——实测 81 个应用下
+    /// 这一步约 73 ms（见 Tests/PerfBenchTests），而目录扫描只要 1.3 ms。
+    private var hostingView: NSHostingView<AnyView>?
+
     func attachCatalog(_ catalog: AppCatalog) {
         self.catalog = catalog
     }
@@ -77,8 +91,11 @@ final class EasyLaunchPadController: ObservableObject {
 
         NSApp.activate(ignoringOtherApps: true)
 
-        if window == nil {
-            let window = EasyLaunchPadWindow(
+        let window: EasyLaunchPadWindow
+        if let existing = self.window {
+            window = existing
+        } else {
+            window = EasyLaunchPadWindow(
                 contentRect: target.frame,
                 styleMask: [.borderless, .fullSizeContentView],
                 backing: .buffered,
@@ -98,9 +115,18 @@ final class EasyLaunchPadController: ObservableObject {
             installMonitors()
         }
 
-        guard let window else { return }
-        window.setFrame(target.frame, display: true)
-        window.contentView = makeContentView()
+        window.setFrame(target.frame, display: false)
+        if hostingView == nil {
+            hostingView = makeHostingView()
+            window.contentView = hostingView
+        } else if window.contentView !== hostingView {
+            window.contentView = hostingView
+        }
+        // 尺寸变化（换屏/换分辨率）后重新贴合内容区，不重建视图树
+        if let hostingView, hostingView.frame.size != target.frame.size {
+            hostingView.frame = NSRect(origin: .zero, size: target.frame.size)
+        }
+        advanceShowSequence()
         window.alphaValue = 0
         isVisible = true
         window.makeKeyAndOrderFront(nil)
@@ -149,7 +175,7 @@ final class EasyLaunchPadController: ObservableObject {
         )
     }
 
-    private func makeContentView() -> NSHostingView<AnyView> {
+    private func makeHostingView() -> NSHostingView<AnyView> {
         let content = EasyLaunchPadView()
             .environmentObject(self)
         var root = AnyView(content)
@@ -196,10 +222,11 @@ final class EasyLaunchPadController: ObservableObject {
         }
     }
 
+    /// 只把窗口移出屏幕，保留 contentView：下次呼出直接复用，
+    /// 省掉一次整棵视图树的构造与首分布局。
     private func hideWindow() {
         window?.orderOut(nil)
         deleteMode = false
-        window?.contentView = nil
     }
 
     /// 释放事件监视器。

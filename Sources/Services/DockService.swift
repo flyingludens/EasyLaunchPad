@@ -79,7 +79,8 @@ enum DockService {
 
     /// 统一成无尾斜杠的绝对路径，避免 `/Applications/A.app` 与
     /// `/Applications/A.app/` 被当成两个不同条目。
-    private static func normalized(_ url: URL) -> String {
+    /// 批量比对时调用方自己调它，配合 `pinnedPaths()` 只读一次 plist。
+    static func normalized(_ url: URL) -> String {
         var path = url.standardizedFileURL.path
         while path.count > 1, path.hasSuffix("/") {
             path.removeLast()
@@ -87,7 +88,12 @@ enum DockService {
         return path
     }
 
-    private static func pinnedPaths() -> Set<String> {
+    /// 当前 Dock 里已固定应用的标准化路径集合。
+    ///
+    /// 每次调用都会完整读取并解析 `com.apple.dock` 的 `persistent-apps`。
+    /// 判断单个应用够用（`isPinned` 就是它），但要在一批应用上逐个判断时，
+    /// 应先取一次再复用——否则 N 个应用就是 N 次 plist 解析。
+    static func pinnedPaths() -> Set<String> {
         Set(readPersistentApps().compactMap { path(of: $0) })
     }
 

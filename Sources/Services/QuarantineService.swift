@@ -38,11 +38,6 @@ enum QuarantineService {
         guard let values = try? url.extendedAttribute(named: attribute) else { return false }
         return !values.isEmpty
     }
-
-    /// 当前运行的应用是否仍带隔离属性。
-    static var appBundleIsQuarantined: Bool {
-        hasQuarantine(Bundle.main.bundleURL)
-    }
 }
 
 private extension URL {

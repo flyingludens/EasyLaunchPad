@@ -74,16 +74,6 @@ final class AppCatalog: ObservableObject {
         }
     }
 
-    /// 停止目录监控并释放文件描述符。
-    /// DispatchSource 只有被 cancel 才会执行 cancelHandler 里的 close(fd)，
-    /// 仅靠 ARC 释放会泄漏 fd。
-    func stopMonitoring() {
-        refreshTimer?.invalidate()
-        refreshTimer = nil
-        directoryMonitors.forEach { $0.cancel() }
-        directoryMonitors.removeAll()
-        isMonitoring = false
-    }
 
     deinit {
         refreshTimer?.invalidate()
@@ -98,8 +88,10 @@ final class AppCatalog: ObservableObject {
         }
     }
 
+    /// 执行一次完整扫描并发布结果（`refresh()` 的在途合并循环调用它）。
+    /// 非 private 是为了让基准测试能单独计时，不改变调用语义。
     @MainActor
-    private func performRefresh() async {
+    func performRefresh() async {
         let hiddenIDs = Set(hiddenRecords.map(\.id))
         let trashed = trashedIDs
         let manual = manualURLs

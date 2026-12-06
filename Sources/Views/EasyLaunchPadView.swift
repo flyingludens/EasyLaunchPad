@@ -28,6 +28,8 @@ struct EasyLaunchPadView: View {
     @FocusState private var searchFocused: Bool
     /// 视图标识：用于在 onDisappear 时确认自己仍是当前 handler 所有者。
     @State private var viewID = UUID()
+    /// 已经处理过的呼出序号，避免 onAppear 与 onChange 各执行一次重置。
+    @State private var preparedSequence = -1
 
     private var filteredApps: [AppItem] {
         filtered(catalog.apps)
@@ -117,17 +119,14 @@ struct EasyLaunchPadView: View {
             controller.hide()
         }
         .onAppear {
-            rebuildPages()
-            refreshPinnedState()
-            syncJiggleTimer(enabled: controller.deleteMode)
-            controller.setHandlers(
-                owner: viewID,
-                key: { handleKey($0) },
-                gesture: { handleGesture($0) }
-            )
-            withAnimation(.easeOut(duration: 0.2)) {
-                appeared = true
-            }
+            prepareForShow()
+        }
+        // 视图常驻（见 EasyLaunchPadController.hostingView），每次呼出靠这里
+        // 做一次「回到初始状态」：清搜索、复位选中与手势缩放、重放入场动画。
+        // 不重置的话，上次的搜索词和拖拽残留会带到下一次呼出。
+        .onChange(of: controller.showSequence) { _, sequence in
+            guard sequence != preparedSequence else { return }
+            prepareForShow()
         }
         .onDisappear {
             controller.clearHandlers(owner: viewID)
@@ -183,6 +182,37 @@ struct EasyLaunchPadView: View {
         }
     }
 
+    /// 呼出时把界面恢复到初始状态。
+    /// 视图现在跨多次呼出复用，`@State` 不会自己归零——这些复位就是原来
+    /// 「每次新建视图」隐含保证的行为，必须显式做一遍。
+    private func prepareForShow() {
+        preparedSequence = controller.showSequence
+        // 每处复位都先比对再写：@State 的写入一律触发一次视图失效，
+        // 而每次失效都会重算所有图块的 body（81 个应用时实测约 80 ms）。
+        // 视图复用后这些值大概率与初始值相同，写进去纯属白做。
+        if !searchText.isEmpty { searchText = "" }
+        if searchFocused { searchFocused = false }
+        if selection != .zero { selection = .zero }
+        if pinchScale != 1 { pinchScale = 1 }
+        if pinchAccum != 0 { pinchAccum = 0 }
+        if swipeDelta != 0 { swipeDelta = 0 }
+        if dragAppID != nil { dragAppID = nil }
+        if reorderList != nil { reorderList = nil }
+        cancelPageFlip()
+        rebuildPages()
+        refreshPinnedState()
+        syncJiggleTimer(enabled: controller.deleteMode)
+        controller.setHandlers(
+            owner: viewID,
+            key: { handleKey($0) },
+            gesture: { handleGesture($0) }
+        )
+        appeared = false
+        withAnimation(.easeOut(duration: 0.2)) {
+            appeared = true
+        }
+    }
+
     private func trash(_ app: AppItem) {
         guard let url = app.url else { return }
         if TrashService.trash(url) {
@@ -235,16 +265,32 @@ struct EasyLaunchPadView: View {
     /// 重建「哪些应用已在程序坞」的集合。Dock 列表由用户随时改动，
     /// 在面板显示时重算一次即可，不做持续监听。
     private func refreshPinnedState() {
-        pinnedIDs = Set(catalog.apps.compactMap { app in
-            guard let url = app.url, DockService.isPinned(url) else { return nil }
+        // 先取一次 Dock 列表再逐项比对：`isPinned` 每次都会重读并解析 Dock 的
+        // plist，在几百个应用上循环调用等于解析几百遍。这段在呼出动画期间执行，
+        // 重复解析会推迟首帧。
+        let pinned = DockService.pinnedPaths()
+        let next = Set(catalog.apps.compactMap { app -> String? in
+            guard let url = app.url,
+                  pinned.contains(DockService.normalized(url)) else { return nil }
             return app.id
         })
+        if pinnedIDs != next {
+            pinnedIDs = next
+        }
     }
 
     private func rebuildPages(apps: [AppItem]? = nil) {
         let source = apps ?? filteredApps
-        pages = controller.gridLayout.pages(source)
-        selection = GridNavigation.clamp(selection, pageCounts: pages.map(\.count))
+        let newPages = controller.gridLayout.pages(source)
+        // 内容一致就不发布：写 pages 会让 ForEach 把每页每个图块的 body
+        // 全部重算一遍，而呼出时列表绝大多数情况没有变化。
+        if pages != newPages {
+            pages = newPages
+        }
+        let clamped = GridNavigation.clamp(selection, pageCounts: newPages.map(\.count))
+        if selection != clamped {
+            selection = clamped
+        }
     }
 
     private func open(_ app: AppItem) {

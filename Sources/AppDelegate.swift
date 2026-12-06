@@ -6,7 +6,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // 测试宿主会以本 App 作为 host 启动，此时不应弹全屏启动器、
         // 也不应改写自身包的扩展属性——否则测试会被真实 UI 与文件操作拖住。
-        if Self.isRunningTests {
+        if AppEnvironment.isRunningTests {
             return
         }
         // 应用能被启动说明 Gatekeeper 已放行一次；此时把包上的隔离属性清掉，
@@ -44,13 +44,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // 启动器窗口隐藏后 App 需驻留菜单栏，绝不随窗口关闭而退出
         false
-    }
-
-    /// 当前进程是否作为 XCTest 宿主运行。
-    /// 单元测试以本 App 为 host，若不区分，测试期间会真的创建全屏窗口、
-    /// 抢焦点并改写自身包属性，导致测试挂起。
-    private static var isRunningTests: Bool {
-        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-            || NSClassFromString("XCTestCase") != nil
     }
 }

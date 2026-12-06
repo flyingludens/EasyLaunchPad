@@ -18,6 +18,9 @@ final class AppState: ObservableObject {
     private var isHotkeyPaused = false
 
     init() {
+        // 测试宿主里不做任何启动工作：目录扫描、图标预热、热键注册会在
+        // 后台抢 CPU，基准测试测到的就不是被测代码的耗时了。
+        guard !AppEnvironment.isRunningTests else { return }
         // 先写入扫描配置再触发刷新：refresh 内部用 Task 延后执行，
         // 顺序颠倒时一旦 refresh 变成同步就会用默认值扫描 /System/Applications，
         // 「显示系统应用」关闭会失效。
