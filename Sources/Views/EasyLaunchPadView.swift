@@ -21,6 +21,10 @@ struct EasyLaunchPadView: View {
     // 拖拽排序状态（跟随偏移由被拖图块局部管理，父视图只在换位/翻页时更新）
     @State private var reorderList: [AppItem]?
     @State private var dragAppID: String?
+    /// 换位预览的起点与落点（全局索引）。拖动期间数组不动，
+    /// 只有这两个值变，其余图块据此让位。
+    @State private var dragFrom: Int?
+    @State private var dragTo: Int?
     @State private var gridOrigin: CGPoint = .zero
     @State private var pageFlipWork: DispatchWorkItem?
     @State private var pendingFlipDirection: GridDirection?
@@ -76,6 +80,7 @@ struct EasyLaunchPadView: View {
                     pages: pages,
                     selection: selection,
                     columns: controller.gridLayout.columns,
+                    perPage: controller.gridLayout.perPage,
                     highlight: searchText.trimmingCharacters(in: .whitespaces),
                     deleteMode: controller.deleteMode,
                     jigglePhase: jigglePhase,
@@ -84,6 +89,8 @@ struct EasyLaunchPadView: View {
                     animationEnabled: settings.iconEntryAnimation,
                     dragEnabled: searchText.trimmingCharacters(in: .whitespaces).isEmpty,
                     dragAppID: dragAppID,
+                    dragFrom: dragFrom,
+                    dragTo: dragTo,
                     gridOriginPage: gridOrigin,
                     onGridOrigin: { gridOrigin = $0 },
                     onDragStart: handleDragStart,
@@ -198,6 +205,8 @@ struct EasyLaunchPadView: View {
         if swipeDelta != 0 { swipeDelta = 0 }
         if dragAppID != nil { dragAppID = nil }
         if reorderList != nil { reorderList = nil }
+        if dragFrom != nil { dragFrom = nil }
+        if dragTo != nil { dragTo = nil }
         cancelPageFlip()
         rebuildPages()
         refreshPinnedState()
@@ -328,13 +337,15 @@ struct EasyLaunchPadView: View {
         // 搜索过滤时列表不是完整集合，禁用拖拽排序
         guard searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         let source = catalog.apps
-        guard source.contains(where: { $0.id == app.id }) else { return }
+        guard let index = source.firstIndex(where: { $0.id == app.id }) else { return }
         reorderList = source
         dragAppID = app.id
+        dragFrom = index
+        dragTo = index
     }
 
     private func handleDragMove(_ app: AppItem, at pointer: CGPoint, center: CGPoint) {
-        guard var list = reorderList, let dragID = dragAppID else { return }
+        guard let list = reorderList, dragAppID != nil else { return }
         // 边缘翻页看指针，换位判定看图标中心：贴边时指针已经出格，
         // 但图标还在格子里，用中心才不会误翻/误换。
         schedulePageFlip(at: pointer)
@@ -342,45 +353,59 @@ struct EasyLaunchPadView: View {
         let perPage = max(1, controller.gridLayout.perPage)
         let pageStart = selection.pageIndex * perPage
         let pageCount = min(perPage, max(0, list.count - pageStart))
-        guard pageCount > 0,
-              let from = list.firstIndex(where: { $0.id == dragID }),
-              from >= pageStart, from < pageStart + pageCount
-        else { return }
+        guard pageCount > 0, let hovered = dragTo else { return }
 
+        // 拿「当前悬停格」当基准做滞回，越过半格 + 余量才挪。
         guard let localTarget = gridGeometry.targetSlot(
-            from: from - pageStart,
+            from: max(0, min(hovered - pageStart, pageCount - 1)),
             center: center,
             maxSlots: pageCount
         ) else { return }
 
-        let target = min(pageStart + localTarget, list.count - 1)
-        guard target != from else { return }
-
-        // 让位带 0.18s 动画；被拖图块用同一曲线反向收缩位移
-        // （见 IconTileView 里 value: slotCenterPage 的 animation），
-        // 所以它能跟着布局一起动而仍然钉在指针上。
-        withAnimation(.easeInOut(duration: 0.18)) {
-            let item = list.remove(at: from)
-            list.insert(item, at: min(target, list.count))
-            reorderList = list
-            rebuildPages(apps: list)
-        }
+        // 只改落点，不动数组：数组一动布局就变，被拖图块必然被带着走。
+        // 其余图块靠 dragFrom/dragTo 算出让位位移，动画由它们自己做。
+        dragTo = min(pageStart + localTarget, list.count - 1)
     }
 
     private func handleDragEnd(_ app: AppItem, at location: CGPoint) {
         cancelPageFlip()
         lastDragEnd = Date()
-        guard let list = reorderList, dragAppID != nil else {
-            dragAppID = nil
-            reorderList = nil
+        let from = dragFrom
+        let to = dragTo
+        let list = reorderList
+
+        let finish: () -> Void = {
+            self.dragAppID = nil
+            self.dragFrom = nil
+            self.dragTo = nil
+            self.reorderList = nil
+        }
+
+        guard let list, let from, let to, from != to,
+              list.indices.contains(from), list.indices.contains(to)
+        else {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction, finish)
             return
         }
-        dragAppID = nil
-        reorderList = nil
 
-        // 顺序在拖动中已经实时更新，这里只落盘。落盘会发布新顺序触发重建，
-        // 但内容相同，rebuildPages 的相等判断会跳过，不会二次动画。
-        catalog.applyOrder(list.map(\.id))
+        var newList = list
+        let item = newList.remove(at: from)
+        newList.insert(item, at: min(to, newList.count))
+
+        // 重排与「清零让位位移」必须在同一个禁用动画的事务里完成：
+        // 此刻画面上所有图块都已经处在目标位置（被拖的在指针下，其余的在
+        // 让位后的槽位），布局一换、位移一清，画面原地不动。
+        // 若把清零留到事务外，`.animation(value: extraOffset)` 会把位移
+        // 从旧值滑到 0，而布局已经是新槽位——表现为整体回弹一下。
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            finish()
+            rebuildPages(apps: newList)
+            catalog.applyOrder(newList.map(\.id))
+        }
     }
 
     /// 拖到屏幕左右边缘停留时自动翻页（进入/离开边缘区域才重新排定，避免高频状态写入）。

@@ -42,8 +42,13 @@ struct IconTileView: View {
     var dragSpaceName: String? = nil
     var isDragged: Bool = false
     var reportsGridOrigin: Bool = false
-    /// 图块中心在页面坐标空间中的位置（换位后由父视图更新）。
+    /// 图块中心在页面坐标空间中的位置（拖动期间布局不动，始终是抓取时的槽位）。
     var slotCenterPage: CGPoint = .zero
+    /// 让位位移：换位预览时其他图块向被拖图块让出的一格。
+    var extraOffset: CGSize = .zero
+    /// 落点槽位中心：松手时把「指针下」的视觉位置换算成相对落点的位移，
+    /// 避免重排后布局一跳、图标先闪一下。
+    var landingCenter: CGPoint? = nil
     var onDragStarted: ((CGPoint) -> Void)? = nil
     /// 指针位置与图块中心（都相对页面坐标）。换位判定用中心：
     /// 以指针判定会在图标还没到目标位置时就换位。
@@ -52,18 +57,10 @@ struct IconTileView: View {
 
     @State private var icon: NSImage?
     @State private var dragging = false
-    /// 当前指针位置。放在图块内部：每动一次只重算这一个视图，
+    /// 拖动位移（相对抓取瞬间）。只在本图块内部：指针每动一次只重算这一个视图，
     /// 换成父视图的统一状态会让整棵网格跟着重算，拖起来就卡。
-    @State private var pointer: CGPoint?
-    /// 抓取瞬间的几何。抓哪算哪，全程不变。
-    @State private var follow: DragFollowGeometry?
-
-    /// 拖动位移在 `body` 里按「指针 − 当前槽位中心」现算：
-    /// 槽位换位与指针移动在同一帧生效，不会漏一帧。
-    private var followOffset: CGSize {
-        guard let follow, let pointer else { return .zero }
-        return follow.offset(pointer: pointer, slotCenter: slotCenterPage)
-    }
+    @State private var pointerDelta: CGSize = .zero
+    @State private var dragStartLocation: CGPoint = .zero
 
     /// 名称富文本（搜索命中片段加粗高亮）。
     /// 不缓存：AttributedString 构造开销极小，而把缓存写回 @State 属于
@@ -138,11 +135,11 @@ struct IconTileView: View {
             y: dragging ? 8 : 0
         )
         .animation(.easeOut(duration: 0.12), value: dragging)
-        .offset(followOffset)
-        // 换位时用与布局动画相同的曲线（0.18 easeInOut）收缩位移：
-        // 布局从旧槽位滑到新槽位，位移同量反向滑，两者相加仍是「指针下的固定点」，
-        // 所以别的图块滑动让位、被拖的这个不漂。
-        .animation(dragging ? .easeInOut(duration: 0.18) : nil, value: slotCenterPage)
+        // 让位位移带弹性动画：别的图块被「挤开」一格
+        .offset(extraOffset)
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: extraOffset)
+        // 拖动位移放在动画作用域之外：它必须逐帧跟手，一旦被动画化就滞后
+        .offset(pointerDelta)
         .opacity(entered ? 1 : 0)
         .offset(y: entered ? 0 : 40)
         .scaleEffect(entered ? 1 : 0.85)
@@ -188,24 +185,43 @@ struct IconTileView: View {
                 guard onDragStarted != nil else { return }
                 if !dragging {
                     dragging = true
-                    follow = DragFollowGeometry(
-                        startPointer: value.location,
-                        tileCenter: slotCenterPage
-                    )
+                    dragStartLocation = value.location
                     onDragStarted?(value.location)
                 }
-                pointer = value.location
-                onDragMoved?(value.location, follow?.visualCenter(pointer: value.location) ?? value.location)
+                pointerDelta = CGSize(
+                    width: value.location.x - dragStartLocation.x,
+                    height: value.location.y - dragStartLocation.y
+                )
+                // 换位判定用图块中心：指针抓在边缘时，图标还没到目标位置就不该换
+                let center = CGPoint(
+                    x: slotCenterPage.x + pointerDelta.width,
+                    y: slotCenterPage.y + pointerDelta.height
+                )
+                onDragMoved?(value.location, center)
             }
             .onEnded { value in
                 guard dragging else { return }
+                // 先把位移换算到落点槽位：布局马上就要重排到 target，
+                // 不换算的话图标会先闪到新槽位再带着旧位移跑一次。
+                if let landingCenter {
+                    let visual = CGPoint(
+                        x: slotCenterPage.x + pointerDelta.width,
+                        y: slotCenterPage.y + pointerDelta.height
+                    )
+                    pointerDelta = CGSize(
+                        width: visual.x - landingCenter.x,
+                        height: visual.y - landingCenter.y
+                    )
+                }
                 dragging = false
                 onDragEnded?(value.location)
-                // 落位动画：此刻布局已经在目标槽位，把偏移收回 0
-                // 就是「从指针滑进槽位」，不会与布局动画打架。
-                withAnimation(.easeOut(duration: 0.15)) {
-                    pointer = nil
-                    follow = nil
+                // 下一帧再收位移：先让「换算到落点的位移」落地，
+                // 动画才能从它开始；同一帧内写两次会从旧位移开始动画，
+                // 表现为先闪到新槽位再滑回来。
+                DispatchQueue.main.async {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        pointerDelta = .zero
+                    }
                 }
             }
     }

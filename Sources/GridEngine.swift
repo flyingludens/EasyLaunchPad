@@ -53,6 +53,26 @@ struct GridGeometry: Equatable {
         )
     }
 
+    /// 让位位移：换位预览时，`from` 与 `to` 之间的图块要挪一格给被拖的让位。
+    /// 返回相对自身槽位的位移，被拖的那个（`from`）以及范围外的返回零。
+    ///
+    /// 用槽位中心的差值而不是固定的「一格宽」，是因为网格是多行的：
+    /// 跨行时邻居要让一整行，横移时让一列。
+    func shift(forIndex index: Int, from: Int, to: Int) -> CGSize {
+        guard from != to, index != from else { return .zero }
+        let targetIndex: Int
+        if from < index, index <= to {
+            targetIndex = index - 1
+        } else if to <= index, index < from {
+            targetIndex = index + 1
+        } else {
+            return .zero
+        }
+        let current = slotCenter(index)
+        let target = slotCenter(targetIndex)
+        return CGSize(width: target.x - current.x, height: target.y - current.y)
+    }
+
     /// 换位判定：以图块中心相对**当前槽位中心**的位移来算，
     /// 必须越过半格再加 `margin` 才换位。
     ///

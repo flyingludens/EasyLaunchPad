@@ -13,6 +13,8 @@ struct GridPagesView: View {
     let pages: [[AppItem]]
     let selection: GridSelection
     let columns: Int
+    /// 每页容量，用于把全局索引换算成页内索引。
+    let perPage: Int
     let highlight: String
     let deleteMode: Bool
     let jigglePhase: Double
@@ -22,6 +24,9 @@ struct GridPagesView: View {
     // 拖拽排序
     let dragEnabled: Bool
     let dragAppID: String?
+    /// 换位预览的起点/落点（页内索引）。被拖图块自身不参与让位位移。
+    let dragFrom: Int?
+    let dragTo: Int?
     let gridOriginPage: CGPoint
     let onGridOrigin: (CGPoint) -> Void
     let onDragStart: (AppItem, CGPoint) -> Void
@@ -49,6 +54,8 @@ struct GridPagesView: View {
                         spaceName: "gridPage-\(index)",
                         dragEnabled: dragEnabled,
                         dragAppID: dragAppID,
+                        dragFrom: dragFrom.map { $0 - index * perPage },
+                        dragTo: dragTo.map { $0 - index * perPage },
                         gridOriginPage: gridOriginPage,
                         onDragStart: onDragStart,
                         onDragMove: onDragMove,
@@ -89,6 +96,9 @@ struct GridPageView: View {
     let spaceName: String
     let dragEnabled: Bool
     let dragAppID: String?
+    /// 换位预览的起点/落点（页内索引）。被拖图块自身不参与让位位移。
+    let dragFrom: Int?
+    let dragTo: Int?
     let gridOriginPage: CGPoint
     let onDragStart: (AppItem, CGPoint) -> Void
     let onDragMove: (AppItem, CGPoint, CGPoint) -> Void
@@ -106,6 +116,22 @@ struct GridPageView: View {
             spacing: size.spacing,
             origin: gridOriginPage
         )
+    }
+
+    /// 让位位移：`dragFrom` 与 `dragTo` 之间的图块挪一格。
+    private func shift(for index: Int) -> CGSize {
+        guard let from = dragFrom, let to = dragTo,
+              page.indices.contains(from), page.indices.contains(to)
+        else { return .zero }
+        return geometry.shift(forIndex: index, from: from, to: to)
+    }
+
+    /// 落点槽位中心：只给被拖的那个图块，供松手时换算位移。
+    private func landingCenter(for index: Int) -> CGPoint? {
+        guard let from = dragFrom, let to = dragTo, index == from,
+              page.indices.contains(to)
+        else { return nil }
+        return geometry.slotCenter(to)
     }
 
     var body: some View {
@@ -133,6 +159,8 @@ struct GridPageView: View {
                     isDragged: dragAppID == app.id,
                     reportsGridOrigin: index == 0,
                     slotCenterPage: geometry.slotCenter(index),
+                    extraOffset: shift(for: index),
+                    landingCenter: landingCenter(for: index),
                     onDragStarted: dragEnabled ? { onDragStart(app, $0) } : nil,
                     onDragMoved: dragEnabled ? { pointer, center in onDragMove(app, pointer, center) } : nil,
                     onDragEnded: dragEnabled ? { onDragEnd(app, $0) } : nil

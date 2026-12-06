@@ -6,6 +6,17 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.6] - 2026-12-07
+
+### 修复 / Fixed
+
+- 换位瞬间被拖图标「先回原位再回来」，且看不到「把邻居挤开」的过程。上一版的做法是拖动期间真改数组、再用同曲线动画抵消位移——布局一变，被拖图块的中心就跟着动，抵消本质是跟 SwiftUI 的布局动画赛跑；同一帧里还写了两笔位移状态，于是出现先回原位再弹回。
+  改用社区验证的标准做法（Apple 的 `reorderable()`/`reorderContainer` 是 macOS 26 起的 API，本项目部署目标 15.0 用不了）：
+  - 拖动期间**不改数组**，只维护起点 `from` 与落点 `to`；被拖图块的布局因此固定，位移就是纯粹的指针位移，没有任何槽位换算，不可能漂。
+  - 其余图块按 `from…to` 区间各自让一格（`GridGeometry.shift`，跨行时让一整行），位移带弹性动画——这就是「把邻居挤开」的观感。
+  - 松手时在**禁用动画的事务**里换数组并清零所有位移，画面原地不动；随后被拖图块用一个弹簧滑进槽位。
+  Dragging showed a flicker (the icon jumped home and back) and no push-out of the neighbours. The previous approach really reordered the array while dragging and cancelled the movement with a matching-curve animation — the dragged tile's center moved with the layout, so it was racing SwiftUI's layout animation, and two offset writes in one frame produced the jump. Now the standard pattern is used: the array is untouched during the drag (only `from`/`to` change, so the dragged tile's layout is fixed and its offset is pure pointer translation), the items between `from` and `to` each shift one slot with a spring (the push-out effect), and on drop the array is swapped and offsets zeroed inside a transaction with animations disabled, so nothing moves on screen; the dragged icon then springs into its slot. Apple's `reorderable()`/`reorderContainer` modifiers start at macOS 26, above this project's 15.0 deployment target.
+
 ## [2.7.5] - 2026-12-07
 
 ### 变更 / Changed
