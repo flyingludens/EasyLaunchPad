@@ -48,6 +48,10 @@ struct IconTileView: View {
 
     @State private var icon: NSImage?
     @State private var dragging = false
+    /// 抓取点到当前指针的位移。只在本图块内部，指针每动一次只重算这一个视图；
+    /// 换成父视图的统一状态会让整个网格跟着重算，拖起来就卡。
+    @State private var pointerDelta: CGSize = .zero
+    @State private var dragStartLocation: CGPoint = .zero
 
     /// 名称富文本（搜索命中片段加粗高亮）。
     /// 不缓存：AttributedString 构造开销极小，而把缓存写回 @State 属于
@@ -114,10 +118,10 @@ struct IconTileView: View {
         .background { gridOriginReader }
         .rotationEffect(.degrees(jiggle))
         .offset(x: jiggle * 0.55)
-        // 拖动中本体隐藏：位置改由父视图的浮层按指针摆放。
-        // 以前靠 .transaction 关掉动画，但图块的中心仍由网格布局决定，
-        // 换位时它跟着一起动，看起来就是「两个图标互换」。
-        .opacity(isDragged ? 0 : (entered ? 1 : 0))
+        // 拖动中的位移只相对「抓取那一刻」计算。列表在拖动期间不改顺序，
+        // 所以布局位置不动，位移等于指针位移，图标始终贴着指针。
+        .offset(pointerDelta)
+        .opacity(entered ? 1 : 0)
         .offset(y: entered ? 0 : 40)
         .scaleEffect(entered ? 1 : 0.85)
         .zIndex(isDragged ? 1 : 0)
@@ -162,13 +166,19 @@ struct IconTileView: View {
                 guard onDragStarted != nil else { return }
                 if !dragging {
                     dragging = true
+                    dragStartLocation = value.location
                     onDragStarted?(value.location)
                 }
+                pointerDelta = CGSize(
+                    width: value.location.x - dragStartLocation.x,
+                    height: value.location.y - dragStartLocation.y
+                )
                 onDragMoved?(value.location)
             }
             .onEnded { value in
                 guard dragging else { return }
                 dragging = false
+                pointerDelta = .zero
                 onDragEnded?(value.location)
             }
     }

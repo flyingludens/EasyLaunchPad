@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.3] - 2026-12-07
+
+### 修复 / Fixed
+
+- 2.7.2 的拖动浮层过度设计，引入两个新问题：图标与指针明显错位、拖动明显卡顿。整套回退，改用更小的做法：
+  - 位移回到图块自身（`pointerDelta`，相对抓取点计算）。浮层方案把指针位置放在根视图状态里，指针每动一次整棵网格（81 个图块）都要重算——这就是卡顿来源；现在是每帧只重算被拖的那一个图块。
+  - 拖动期间不再实时改顺序。数组一变网格就重排，被拖图块必须跟着走，于是出现「两个图标互换」；松手时一次落位，途中其他图标不动。
+  - 删除 `DragOverlayGeometry` 与其单测，整块净减 132 行。
+  Dragging regressed in 2.7.2: the dragged icon drifted from the pointer and the grid stuttered. The overlay approach is reverted: the pointer delta lives inside the dragged tile again (so only that one view re-evaluates per move, instead of the whole 81-tile grid), and the order no longer changes during the drag — the array reorder moved the dragged tile by layout, which is what produced the "two icons swapping" feel and the drift. Order is applied once on release. `DragOverlayGeometry` and its tests are deleted; the change is a net -132 lines.
+
 ## [2.7.2] - 2026-12-07
 
 ### 修复 / Fixed
