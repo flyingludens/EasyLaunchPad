@@ -1,6 +1,6 @@
 cask "easylaunchpad" do
-  version "2.7.3"
-  sha256 "69f96e42710419160025085080fba3ad2dc4425c8db319e938f300bbc54acc93"
+  version "2.7.4"
+  sha256 "78663b5fd1834baebebc1aaa3b8013895f39ff7772ec782d583680ad5b5ae089"
 
   url "https://github.com/flyingludens/EasyLaunchPad/releases/download/v#{version}/EasyLaunchPad-#{version}.pkg"
   name "EasyLaunchPad"

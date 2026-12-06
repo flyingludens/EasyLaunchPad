@@ -98,6 +98,16 @@ struct GridPageView: View {
     let onBadge: (AppItem) -> Void
     let contextActions: ((AppItem) -> IconContextActions)?
 
+    private var geometry: GridGeometry {
+        GridGeometry(
+            columns: columns,
+            tileWidth: size.tileWidth,
+            tileHeight: size.tileHeight,
+            spacing: size.spacing,
+            origin: gridOriginPage
+        )
+    }
+
     var body: some View {
         LazyVGrid(
             columns: Array(repeating: GridItem(.fixed(size.tileWidth), spacing: size.spacing), count: columns),
@@ -122,6 +132,7 @@ struct GridPageView: View {
                     dragSpaceName: dragEnabled ? spaceName : nil,
                     isDragged: dragAppID == app.id,
                     reportsGridOrigin: index == 0,
+                    slotCenterPage: geometry.slotCenter(index),
                     onDragStarted: dragEnabled ? { onDragStart(app, $0) } : nil,
                     onDragMoved: dragEnabled ? { onDragMove(app, $0) } : nil,
                     onDragEnded: dragEnabled ? { onDragEnd(app, $0) } : nil

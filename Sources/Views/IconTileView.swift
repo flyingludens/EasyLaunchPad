@@ -42,16 +42,26 @@ struct IconTileView: View {
     var dragSpaceName: String? = nil
     var isDragged: Bool = false
     var reportsGridOrigin: Bool = false
+    /// 图块中心在页面坐标空间中的位置（换位后由父视图更新）。
+    var slotCenterPage: CGPoint = .zero
     var onDragStarted: ((CGPoint) -> Void)? = nil
     var onDragMoved: ((CGPoint) -> Void)? = nil
     var onDragEnded: ((CGPoint) -> Void)? = nil
 
     @State private var icon: NSImage?
     @State private var dragging = false
-    /// 抓取点到当前指针的位移。只在本图块内部，指针每动一次只重算这一个视图；
-    /// 换成父视图的统一状态会让整个网格跟着重算，拖起来就卡。
-    @State private var pointerDelta: CGSize = .zero
-    @State private var dragStartLocation: CGPoint = .zero
+    /// 当前指针位置。放在图块内部：每动一次只重算这一个视图，
+    /// 换成父视图的统一状态会让整棵网格跟着重算，拖起来就卡。
+    @State private var pointer: CGPoint?
+    /// 抓取瞬间的几何。抓哪算哪，全程不变。
+    @State private var follow: DragFollowGeometry?
+
+    /// 拖动位移在 `body` 里按「指针 − 当前槽位中心」现算：
+    /// 槽位换位与指针移动在同一帧生效，不会漏一帧。
+    private var followOffset: CGSize {
+        guard let follow, let pointer else { return .zero }
+        return follow.offset(pointer: pointer, slotCenter: slotCenterPage)
+    }
 
     /// 名称富文本（搜索命中片段加粗高亮）。
     /// 不缓存：AttributedString 构造开销极小，而把缓存写回 @State 属于
@@ -118,9 +128,7 @@ struct IconTileView: View {
         .background { gridOriginReader }
         .rotationEffect(.degrees(jiggle))
         .offset(x: jiggle * 0.55)
-        // 拖动中的位移只相对「抓取那一刻」计算。列表在拖动期间不改顺序，
-        // 所以布局位置不动，位移等于指针位移，图标始终贴着指针。
-        .offset(pointerDelta)
+        .offset(followOffset)
         .opacity(entered ? 1 : 0)
         .offset(y: entered ? 0 : 40)
         .scaleEffect(entered ? 1 : 0.85)
@@ -166,20 +174,25 @@ struct IconTileView: View {
                 guard onDragStarted != nil else { return }
                 if !dragging {
                     dragging = true
-                    dragStartLocation = value.location
+                    follow = DragFollowGeometry(
+                        startPointer: value.location,
+                        tileCenter: slotCenterPage
+                    )
                     onDragStarted?(value.location)
                 }
-                pointerDelta = CGSize(
-                    width: value.location.x - dragStartLocation.x,
-                    height: value.location.y - dragStartLocation.y
-                )
+                pointer = value.location
                 onDragMoved?(value.location)
             }
             .onEnded { value in
                 guard dragging else { return }
                 dragging = false
-                pointerDelta = .zero
                 onDragEnded?(value.location)
+                // 落位动画：此刻布局已经在目标槽位，把偏移收回 0
+                // 就是「从指针滑进槽位」，不会与布局动画打架。
+                withAnimation(.easeOut(duration: 0.15)) {
+                    pointer = nil
+                    follow = nil
+                }
             }
     }
 

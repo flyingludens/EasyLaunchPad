@@ -6,6 +6,17 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.4] - 2026-12-07
+
+### 变更 / Changed
+
+- 恢复拖动时的换位预览：被拖图标跨过别的槽位时，其余图标立即让位（不再等松手才生效），被拖图标仍严格贴着指针。
+  实现上两件事同时成立：
+  - 跟随偏移改为在 `body` 里按「指针 − 当前槽位中心」**同帧**现算（`DragFollowGeometry`），不再走 `onChange` 写状态。写状态要等下一帧，换位那一帧就会露出一帧错位。
+  - 重排本身是瞬时的，不套 `withAnimation`。布局一旦带 0.18s 动画，被拖图块的中心在动画期间既不是旧槽位也不是新槽位，跟随偏移算不准，图标就会从指针下面漂走——2.7.2 的错位就是这么来的。
+  代价是让位没有滑动过渡，是即时的。松手时被拖图标用 0.15s 滑进槽位。
+  Swap preview while dragging is back: crossing a slot makes the other icons yield immediately instead of waiting for the drop, while the dragged icon stays pinned to the pointer. Two things make that hold: the follow offset is now computed inside `body` from "pointer − current slot center" in the same frame (via `DragFollowGeometry`) instead of being written through `onChange` (a state write lands one frame late and shows as a one-frame jump on every swap), and the reorder itself is instantaneous rather than wrapped in `withAnimation` (with a layout animation the dragged tile's center is neither at the old nor the new slot for 0.18s, so the compensation is wrong and the icon drifts — this is what broke 2.7.2). The trade-off: the other icons snap instead of sliding. On release the dragged icon slides into its slot in 0.15s.
+
 ## [2.7.3] - 2026-12-07
 
 ### 修复 / Fixed

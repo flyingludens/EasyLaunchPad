@@ -334,11 +334,23 @@ struct EasyLaunchPadView: View {
     }
 
     private func handleDragMove(_ app: AppItem, at location: CGPoint) {
-        guard reorderList != nil, dragAppID != nil else { return }
-        // 拖动期间不改顺序：列表一变，网格重排，被拖图块就得跟着动，
-        // 于是「图标和指针错位」「两个图标互换」。位移只由图块自己的
-        // pointerDelta 完成，这里只负责边缘翻页。
+        guard var list = reorderList, let dragID = dragAppID else { return }
         schedulePageFlip(at: location)
+        let perPage = max(1, controller.gridLayout.perPage)
+        guard let from = list.firstIndex(where: { $0.id == dragID }),
+              let slot = gridGeometry.slotIndex(at: location, maxSlots: list.count)
+        else { return }
+        let target = min(selection.pageIndex * perPage + slot, list.count - 1)
+        guard target != from else { return }
+
+        // 换位预览：重排必须是瞬时的（不套 withAnimation）。
+        // 一旦布局带 0.18s 动画，被拖图块的中心在动画期间既不是旧槽位
+        // 也不是新槽位，跟随偏移算不准，图标就会从指针下面漂走。
+        // 拖动位移本身仍按「指针 − 新槽位中心」同帧重算，所以换位不抖。
+        let item = list.remove(at: from)
+        list.insert(item, at: min(target, list.count))
+        reorderList = list
+        rebuildPages(apps: list)
     }
 
     private func handleDragEnd(_ app: AppItem, at location: CGPoint) {
@@ -352,21 +364,9 @@ struct EasyLaunchPadView: View {
         dragAppID = nil
         reorderList = nil
 
-        let perPage = max(1, controller.gridLayout.perPage)
-        guard let from = list.firstIndex(where: { $0.id == app.id }),
-              let slot = gridGeometry.slotIndex(at: location, maxSlots: list.count)
-        else { return }
-        let target = min(selection.pageIndex * perPage + slot, list.count - 1)
-        guard target != from else { return }
-
-        var newList = list
-        let item = newList.remove(at: from)
-        newList.insert(item, at: min(target, newList.count))
-
-        // 先直接落位（无动画），再落盘：落盘会发布新顺序触发一次重建，
-        // 但内容已经相同，rebuildPages 里的相等判断会跳过，不会二次动画。
-        rebuildPages(apps: newList)
-        catalog.applyOrder(newList.map(\.id))
+        // 顺序在拖动中已经实时更新，这里只落盘。落盘会发布新顺序触发重建，
+        // 但内容相同，rebuildPages 的相等判断会跳过，不会二次动画。
+        catalog.applyOrder(list.map(\.id))
     }
 
     /// 拖到屏幕左右边缘停留时自动翻页（进入/离开边缘区域才重新排定，避免高频状态写入）。
