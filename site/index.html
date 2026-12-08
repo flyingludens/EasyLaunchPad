@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EasyLaunchPad — Classic Launchpad-Style Launcher for macOS</title>
+  <meta name="description" content="EasyLaunchPad restores the classic full-screen Launchpad experience on macOS 15+. Instant overlay, live search, gestures.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23333333'/%3E%3Crect x='7' y='7' width='8' height='8' rx='2' fill='%23F2542D'/%3E%3Crect x='17' y='7' width='8' height='8' rx='2' fill='%23F6F6F5'/%3E%3Crect x='7' y='17' width='8' height='8' rx='2' fill='%23F6F6F5'/%3E%3Crect x='17' y='17' width='8' height='8' rx='2' fill='%23F6F6F5'/%3E%3C/svg%3E">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="7" y="7" width="8" height="8" rx="2" fill="#F2542D"/>
+        <rect x="17" y="7" width="8" height="8" rx="2" fill="currentColor" opacity=".85"/>
+        <rect x="7" y="17" width="8" height="8" rx="2" fill="currentColor" opacity=".85"/>
+        <rect x="17" y="17" width="8" height="8" rx="2" fill="currentColor" opacity=".55"/>
+      </svg>
+      <span>EasyLaunchPad</span>
+    </div>
+  </header>
+
+  <main class="hero">
+    <div class="hero-copy">
+      <h1>The classic Launchpad.<br>Back from before macOS&nbsp;26.</h1>
+      <p class="sub">Full-screen app launcher for macOS 15+. Instant overlay, live search, gestures.</p>
+      <div class="cta-row">
+        <button class="btn btn-primary" type="button" id="get-btn">
+          Get EasyLaunchPad&nbsp;<s>$20</s>&nbsp;<b>$10</b>
+        </button>
+        <button class="btn btn-secondary" type="button" data-open-modal>Redeem a code</button>
+      </div>
+      <p class="micro">macOS 15+ · Apple Silicon &amp; Intel · one-time purchase, lifetime updates</p>
+    </div>
+
+    <figure class="hero-shot">
+      <img src="assets/launchpad.jpg" alt="EasyLaunchPad in action — the classic full-screen Launchpad grid over a blurred wallpaper" width="2037" height="1152">
+    </figure>
+  </main>
+
+  <footer class="site-footer">
+    <span>© 2026 EasyLaunchPad. All rights reserved.</span>
+  </footer>
+
+  <!-- ============ PAYMENT UNAVAILABLE MODAL ============ -->
+  <div class="modal-backdrop" id="pay-modal" hidden>
+    <div class="modal modal-center" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+      <button class="modal-close" id="pay-close" type="button" aria-label="Close">×</button>
+      <div class="modal-body">
+        <div class="pay-error-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="12" y1="7" x2="12" y2="13"/>
+            <line x1="12" y1="16.5" x2="12" y2="16.51"/>
+          </svg>
+        </div>
+        <h3 id="pay-title">Payment unavailable</h3>
+        <p class="modal-sub">The payment session could not be completed (code&nbsp;R-4031). Online payment isn't supported in your region yet. You can still unlock the download with a redemption code.</p>
+        <button class="btn btn-pay-disabled" type="button" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="9" rx="2"/>
+            <path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+          </svg>
+          Pay $10 — card payment
+        </button>
+        <button class="btn btn-redeem btn-big" id="pay-redeem-btn" type="button">Redeem a code</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ REDEEM MODAL ============ -->
+  <div class="modal-backdrop" id="modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <button class="modal-close" id="modal-close" type="button" aria-label="Close">×</button>
+
+      <div class="modal-body" id="modal-entry">
+        <h3 id="modal-title">Redeem your code</h3>
+        <p class="modal-sub">Enter the redemption code you received to unlock the download.</p>
+        <form id="redeem-form" autocomplete="off">
+          <input id="code-input" type="text" spellcheck="false" placeholder="ELP-XXXX-XXXX" maxlength="16" required>
+          <button type="submit" class="btn btn-primary">Unlock download</button>
+          <p class="status" id="redeem-status" aria-live="polite">Awaiting input<span class="cursor">_</span></p>
+        </form>
+        <!-- Replace the email below with your own contact address -->
+        <p class="modal-foot">No code yet? <a href="mailto:hello@example.com?subject=EasyLaunchPad%20Redemption%20Code">Request one — $10 launch price</a></p>
+      </div>
+
+      <div class="modal-body" id="download-panel" hidden>
+        <p class="grant">✓ Code accepted — access granted</p>
+        <a class="btn btn-primary btn-big" id="dmg-link"
+           href="downloads/EasyLaunchPad-2.7.7.dmg"
+           download>↓ Download EasyLaunchPad 2.7.7 (.dmg)</a>
+        <p class="dl-note">First launch blocked by macOS?
+        Right-click the app → Open. Keep your code — you'll need it again for future downloads.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/codes.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

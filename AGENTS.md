@@ -31,6 +31,8 @@ xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 5. 更新 `Casks/e/easylaunchpad.rb` 的 `version` 与 `sha256`（Homebrew tap 指向本仓库）
 6. 更新 `CHANGELOG.md`
 7. `git push`（含 tag）
+8. 更新下载站：改 `site/index.html` 的版本号与下载链接，然后 `./scripts/deploy-site.sh`
+   （直传部署，项目未连 Git；旧版本安装包留在 `site/downloads/` 里，别删）
 
 ## 分发方式
 
