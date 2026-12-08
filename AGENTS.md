@@ -32,7 +32,7 @@ xcodebuild -project EasyLaunchPad.xcodeproj -scheme EasyLaunchPad test
 6. 更新 `CHANGELOG.md`
 7. `git push`（含 tag）
 8. 更新下载站：改 `site/index.html` 的版本号与下载链接，然后 `./scripts/deploy-site.sh`
-   （直传部署，项目未连 Git；旧版本安装包留在 `site/downloads/` 里，别删）
+   （直传部署，项目未连 Git；`site/downloads/` 只保留当前版本，旧包由脚本删除）
 
 ## 分发方式
 

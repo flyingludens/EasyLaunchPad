@@ -9,8 +9,9 @@
 # 站点目录固定在 site/：
 #   site/index.html      页面（版本号与下载链接在这里）
 #   site/css, site/js    样式与交互（兑换码只存 SHA-256 哈希）
-#   site/downloads/      安装包，不入库，部署时整体上传
-# 旧版本安装包要保留：已经发出去的直链不能失效。
+#   site/downloads/      当前版本的安装包，不入库，部署时整体上传。
+# 只保留当前版本：旧安装包在发布新版时删掉，站点上不留历史包
+# （下载页只指向当前版本，旧直链跟着失效，这是有意为之）。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -29,6 +30,9 @@ if ! grep -q "downloads/EasyLaunchPad-$VERSION.dmg" "$SITE/index.html"; then
     echo "      需要把 href 与按钮文案改成 EasyLaunchPad-$VERSION" >&2
     exit 1
 fi
+
+# 旧版本的包删掉，避免站点越堆越大
+find "$SITE/downloads" -maxdepth 1 -name 'EasyLaunchPad-*.dmg' ! -name "EasyLaunchPad-$VERSION.dmg" -print -delete
 
 if [ ! -f "$DMG" ]; then
     if [ -f "$PKG" ]; then
