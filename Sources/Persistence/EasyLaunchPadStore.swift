@@ -24,6 +24,8 @@ enum EasyLaunchPadStore {
         static let autoCheckUpdates = "autoCheckUpdates"
         static let appOrder = "appOrder"
         static let backgroundOpacity = "backgroundOpacity"
+        /// 上次停留的页码，下次呼出与下次启动都从这里恢复。
+        static let lastPageIndex = "lastPageIndex"
         /// 旧键：0 = 不透明，1 = 全透明。仅用于迁移。
         static let legacyBackgroundTransparency = "backgroundTransparency"
         /// 更旧的键：暗度，1 = 全黑。仅用于迁移。
@@ -57,6 +59,16 @@ enum EasyLaunchPadStore {
 
     static func saveBackgroundOpacity(_ value: Double) {
         defaults.set(min(max(value, 0), 1), forKey: Key.backgroundOpacity)
+    }
+
+    /// 上次停留的页码。缺失或坏值（负数、非数字）按第一页处理：
+    /// `integer(forKey:)` 在键缺失与类型不符时都返回 0，正好是期望的默认。
+    static func loadLastPageIndex() -> Int {
+        max(0, defaults.integer(forKey: Key.lastPageIndex))
+    }
+
+    static func saveLastPageIndex(_ index: Int) {
+        defaults.set(max(0, index), forKey: Key.lastPageIndex)
     }
 
     static func loadAppOrder() -> [String] {

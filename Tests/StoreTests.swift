@@ -25,7 +25,7 @@ final class StoreTests: XCTestCase {
         let defaults = UserDefaults.standard
         for key in ["hotkeyKeyCode", "hotkeyModifiers", "iconSize",
                     "hiddenApps", "manualApps", "appOrder", "backgroundOpacity",
-                    "backgroundTransparency", "backgroundDim"] {
+                    "backgroundTransparency", "backgroundDim", "lastPageIndex"] {
             defaults.removeObject(forKey: key)
         }
     }
@@ -172,5 +172,40 @@ final class StoreTests: XCTestCase {
         UserDefaults.standard.set(0.2, forKey: "backgroundOpacity")
         UserDefaults.standard.set(0.9, forKey: "backgroundTransparency")
         XCTAssertEqual(EasyLaunchPadStore.loadBackgroundOpacity(), 0.2, accuracy: 0.0001)
+    }
+
+    // MARK: - 停留页码
+
+    /// 上次停在第 3 页，重开要回到第 3 页。
+    func testLastPageIndexRoundTrip() {
+        EasyLaunchPadStore.saveLastPageIndex(2)
+        XCTAssertEqual(EasyLaunchPadStore.loadLastPageIndex(), 2)
+    }
+
+    /// 键缺失时从第一页开始。
+    func testMissingLastPageIndexDefaultsToFirst() {
+        XCTAssertEqual(EasyLaunchPadStore.loadLastPageIndex(), 0)
+    }
+
+    /// 坏值（负数）不能变成负页码；`defaults write` 也属于不可信输入。
+    func testNegativeLastPageIndexClampsToZero() {
+        EasyLaunchPadStore.saveLastPageIndex(-4)
+        XCTAssertEqual(EasyLaunchPadStore.loadLastPageIndex(), 0)
+    }
+
+    /// 类型写错（字符串）时 `integer(forKey:)` 返回 0，而不是崩溃或乱跳。
+    func testNonNumericLastPageIndexFallsBackToFirst() {
+        UserDefaults.standard.set("third", forKey: "lastPageIndex")
+        XCTAssertEqual(EasyLaunchPadStore.loadLastPageIndex(), 0)
+    }
+
+    /// 恢复时要收敛到现存页数内（应用被删到只剩一页时不能停在空页上）。
+    func testRestoredPageIsClampedToExistingPages() {
+        EasyLaunchPadStore.saveLastPageIndex(5)
+        let restored = GridNavigation.page(
+            EasyLaunchPadStore.loadLastPageIndex(),
+            pageCounts: [60, 12]
+        )
+        XCTAssertEqual(restored, GridSelection(pageIndex: 1, itemIndex: 0))
     }
 }

@@ -6,6 +6,16 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.7.8] - 2026-12-13
+
+### 新增 / Added
+
+- 记住上次停留的页面：再次呼出、重启应用都回到那一页，不再每次都从第一页开始。
+  - 页码存在偏好里（`lastPageIndex`）；坏值（负数、被 `defaults write` 写成字符串）回落第一页。
+  - 应用数变少时收敛到最后一页，不会停在已不存在的空页上。
+  - 搜索时页码会被结果数挤小，那不是用户的选择，所以只在没有搜索时记录。
+  The launcher remembers the last page you were on, across summons and across launches. The page index is persisted, clamped to the pages that still exist, and only recorded while the search field is empty (searching shrinks the page count artificially and would otherwise overwrite the real position).
+
 ## [2.7.7] - 2026-12-07
 
 ### 修复 / Fixed

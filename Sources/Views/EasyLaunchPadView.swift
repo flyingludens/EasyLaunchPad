@@ -148,6 +148,12 @@ struct EasyLaunchPadView: View {
         .onChange(of: controller.deleteMode) { _, enabled in
             syncJiggleTimer(enabled: enabled)
         }
+        // 记住停留的页码。搜索状态下页码会被结果数挤小，那不是用户的选择，
+        // 所以只在没搜索时记录，否则清空搜索后会回到被挤到的第一页。
+        .onChange(of: selection.pageIndex) { _, page in
+            guard searchText.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            EasyLaunchPadStore.saveLastPageIndex(page)
+        }
         .onReceive(catalog.$apps) { apps in
             // 拖拽进行中不响应外部刷新，避免打断拖拽中的临时顺序
             guard dragAppID == nil else { return }
@@ -199,7 +205,6 @@ struct EasyLaunchPadView: View {
         // 视图复用后这些值大概率与初始值相同，写进去纯属白做。
         if !searchText.isEmpty { searchText = "" }
         if searchFocused { searchFocused = false }
-        if selection != .zero { selection = .zero }
         if pinchScale != 1 { pinchScale = 1 }
         if pinchAccum != 0 { pinchAccum = 0 }
         if swipeDelta != 0 { swipeDelta = 0 }
@@ -209,6 +214,13 @@ struct EasyLaunchPadView: View {
         if dragTo != nil { dragTo = nil }
         cancelPageFlip()
         rebuildPages()
+        // 回到上次停留的页面，而不是每次都从第一页开始。
+        // 必须在 rebuildPages 之后算：页数可能变化，越界要收敛到最后一页。
+        let restored = GridNavigation.page(
+            EasyLaunchPadStore.loadLastPageIndex(),
+            pageCounts: pages.map(\.count)
+        )
+        if selection != restored { selection = restored }
         refreshPinnedState()
         syncJiggleTimer(enabled: controller.deleteMode)
         controller.setHandlers(

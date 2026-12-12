@@ -158,7 +158,15 @@ final class PerfBenchTests: XCTestCase {
         print(String(format: "BENCH\tsummon B reuse-view\tmedian=%.2fms\tmin=%.2fms\tmax=%.2fms",
                      reuseMedian * 1000, (reuse.min() ?? 0) * 1000, (reuse.max() ?? 0) * 1000))
         print(String(format: "BENCH\tsummon ratio A/B\t%.2fx", freshMedian / max(reuseMedian, 1e-9)))
+
+        // 窗口留到进程退出：显式关窗会在测试中途拆除 SwiftUI 视图树，
+        // 挂起的动画/任务会再求值一次 body，而环境对象已随用例释放，
+        // 直接 fatalError。留在静态数组里就不会在测试期间被释放。
+        Self.retainedWindows.append(contentsOf: [windowA, windowB])
     }
+
+    /// 基准测试创建的窗口。仅用于避免测试中途拆除视图树（见上）。
+    private static var retainedWindows: [NSWindow] = []
 
     /// 图标预热：串行 vs 分批并发，交替测量。
     @MainActor
