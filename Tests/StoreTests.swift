@@ -24,7 +24,8 @@ final class StoreTests: XCTestCase {
     private func clearStoreKeys() {
         let defaults = UserDefaults.standard
         for key in ["hotkeyKeyCode", "hotkeyModifiers", "iconSize",
-                    "hiddenApps", "manualApps", "appOrder", "backgroundOpacity",
+                    "hiddenApps", "manualApps", "appOrder", "appAddedOrder",
+                    "appOrderBasis", "backgroundOpacity",
                     "backgroundTransparency", "backgroundDim", "lastPageIndex"] {
             defaults.removeObject(forKey: key)
         }
@@ -116,6 +117,43 @@ final class StoreTests: XCTestCase {
 
     func testAppOrderEmptyWhenMissing() {
         XCTAssertEqual(EasyLaunchPadStore.loadAppOrder(), [])
+    }
+
+    // MARK: - 排列顺序依据
+
+    func testAddedOrderRoundTrip() {
+        let ids = ["com.example.b", "com.example.a"]
+        EasyLaunchPadStore.saveAppAddedOrder(ids)
+        XCTAssertEqual(EasyLaunchPadStore.loadAppAddedOrder(), ids)
+    }
+
+    func testAddedOrderEmptyWhenMissing() {
+        XCTAssertEqual(EasyLaunchPadStore.loadAppAddedOrder(), [])
+    }
+
+    /// 首次使用（两个键都没有）默认按添加顺序。
+    func testOrderBasisDefaultsToAdded() {
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrderBasis(), .added)
+    }
+
+    func testOrderBasisRoundTrip() {
+        for basis in AppOrderBasis.allCases {
+            EasyLaunchPadStore.saveAppOrderBasis(basis)
+            XCTAssertEqual(EasyLaunchPadStore.loadAppOrderBasis(), basis)
+        }
+    }
+
+    func testOrderBasisInvalidRawValueFallsBackToAdded() {
+        UserDefaults.standard.set("unknown", forKey: "appOrderBasis")
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrderBasis(), .added)
+        UserDefaults.standard.set(42, forKey: "appOrderBasis")
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrderBasis(), .added)
+    }
+
+    /// 旧版本没有依据键：已经拖出过自定义顺序的用户升级后保持自定义。
+    func testLegacyCustomOrderMigratesToCustomBasis() {
+        EasyLaunchPadStore.saveAppOrder(["com.example.b", "com.example.a"])
+        XCTAssertEqual(EasyLaunchPadStore.loadAppOrderBasis(), .custom)
     }
 
     // MARK: - 背景不透明度

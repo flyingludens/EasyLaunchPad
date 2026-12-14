@@ -23,6 +23,8 @@ enum EasyLaunchPadStore {
         static let showSystemApps = "showSystemApps"
         static let autoCheckUpdates = "autoCheckUpdates"
         static let appOrder = "appOrder"
+        static let appAddedOrder = "appAddedOrder"
+        static let appOrderBasis = "appOrderBasis"
         static let backgroundOpacity = "backgroundOpacity"
         /// 上次停留的页码，下次呼出与下次启动都从这里恢复。
         static let lastPageIndex = "lastPageIndex"
@@ -77,6 +79,32 @@ enum EasyLaunchPadStore {
 
     static func saveAppOrder(_ ids: [String]) {
         defaults.set(ids, forKey: Key.appOrder)
+    }
+
+    /// 应用首次被目录收录的顺序。与自定义顺序分开存，
+    /// 切回「按添加顺序」时仍能还原，拖动不会把它覆盖掉。
+    static func loadAppAddedOrder() -> [String] {
+        defaults.stringArray(forKey: Key.appAddedOrder) ?? []
+    }
+
+    static func saveAppAddedOrder(_ ids: [String]) {
+        defaults.set(ids, forKey: Key.appAddedOrder)
+    }
+
+    /// 读取排列顺序依据。
+    ///
+    /// 旧版本没有这个键：已经拖过图标（存在自定义顺序）的用户保持自定义，
+    /// 否则按添加顺序。未知原始值同样走这条回落。
+    static func loadAppOrderBasis() -> AppOrderBasis {
+        if let raw = defaults.string(forKey: Key.appOrderBasis),
+           let basis = AppOrderBasis(rawValue: raw) {
+            return basis
+        }
+        return loadAppOrder().isEmpty ? .fallback : .custom
+    }
+
+    static func saveAppOrderBasis(_ basis: AppOrderBasis) {
+        defaults.set(basis.rawValue, forKey: Key.appOrderBasis)
     }
 
     static func loadHiddenApps() -> [HiddenAppRecord] {

@@ -6,6 +6,13 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 新增 / Added
+
+- 设置新增「排列顺序依据」：默认按添加顺序（应用首次被收录的先后，新应用排在末尾），也可按名称排列；拖动图标调整位置后自动切到「自定义」，旧版已拖过顺序的用户升级后保持自定义。
+  Settings now has an "Order by" option. The default is the order apps were first added (new apps go last), name ordering is also available, and dragging an icon switches automatically to Custom; users who already dragged icons before this update keep their custom order.
+
 ## [2.7.8] - 2026-12-13
 
 ### 新增 / Added

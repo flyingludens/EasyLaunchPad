@@ -10,6 +10,7 @@ struct SettingsView: View {
             GeneralSettingsView()
                 .environmentObject(settings)
                 .environmentObject(state)
+                .environmentObject(catalog)
                 .tabItem {
                     Label("通用", systemImage: "gearshape")
                 }

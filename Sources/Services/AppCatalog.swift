@@ -5,11 +5,14 @@ import Foundation
 final class AppCatalog: ObservableObject {
     @Published private(set) var apps: [AppItem] = []
     @Published private(set) var hiddenRecords: [HiddenAppRecord] = []
+    @Published private(set) var orderBasis: AppOrderBasis = .fallback
 
     private var manualURLs: [URL] = []
     private var trashedIDs: Set<String> = []
-    /// 用户拖拽排序后的应用 ID 顺序；未记录的应用按名称排序追加在末尾。
+    /// 用户拖拽后的自定义 ID 顺序；未记录的应用按名称排序追加在末尾。
     private var orderIDs: [String] = []
+    /// 应用首次被目录收录的 ID 顺序，新发现的应用追加在末尾。
+    private var addedOrderIDs: [String] = []
     private let selfBundleID = Bundle.main.bundleIdentifier ?? ""
     private var refreshScheduled = false
     /// 在途扫描期间收到的刷新请求，扫描结束后补跑。
@@ -25,6 +28,8 @@ final class AppCatalog: ObservableObject {
         hiddenRecords = EasyLaunchPadStore.loadHiddenApps()
         manualURLs = EasyLaunchPadStore.loadManualURLs()
         orderIDs = EasyLaunchPadStore.loadAppOrder()
+        addedOrderIDs = EasyLaunchPadStore.loadAppAddedOrder()
+        orderBasis = EasyLaunchPadStore.loadAppOrderBasis()
     }
 
     /// 合并同一事件循环内的多次刷新，目录扫描在后台执行，
@@ -108,7 +113,17 @@ final class AppCatalog: ObservableObject {
         }.value
         // 磁盘上已不存在的「已删除」标记不再需要，否则重装同名应用会被永久过滤
         pruneTrashedIDs(against: newApps)
-        let ordered = Self.applyingOrder(newApps, orderIDs: orderIDs)
+        let mergedAddedOrder = Self.mergedAddedOrder(addedOrderIDs, apps: newApps)
+        if mergedAddedOrder != addedOrderIDs {
+            addedOrderIDs = mergedAddedOrder
+            EasyLaunchPadStore.saveAppAddedOrder(mergedAddedOrder)
+        }
+        let ordered = Self.orderedApps(
+            newApps,
+            basis: orderBasis,
+            addedOrder: addedOrderIDs,
+            customOrder: orderIDs
+        )
         // 内容未变化时不发布，避免无谓动画
         if apps != ordered {
             apps = ordered
@@ -141,13 +156,73 @@ final class AppCatalog: ObservableObject {
 
     // MARK: - App management
 
-    /// 拖拽排序落盘：保存顺序并立即应用到当前列表。
+    /// 拖拽排序落盘：保存自定义顺序并立即应用；手动调整位置后自动切到「自定义」。
     func applyOrder(_ ids: [String]) {
         orderIDs = ids
         EasyLaunchPadStore.saveAppOrder(ids)
-        let ordered = Self.applyingOrder(apps, orderIDs: ids)
+        if orderBasis != .custom {
+            orderBasis = .custom
+            EasyLaunchPadStore.saveAppOrderBasis(.custom)
+        }
+        publishOrdered()
+    }
+
+    /// 切换排列顺序依据并立即重排。首次进入「自定义」时以当前画面顺序为起点，
+    /// 避免还没拖动过就切档导致图标跳位。
+    func setOrderBasis(_ basis: AppOrderBasis) {
+        if basis == .custom && orderIDs.isEmpty && !apps.isEmpty {
+            orderIDs = apps.map(\.id)
+            EasyLaunchPadStore.saveAppOrder(orderIDs)
+        }
+        if orderBasis != basis {
+            orderBasis = basis
+            EasyLaunchPadStore.saveAppOrderBasis(basis)
+        }
+        publishOrdered()
+    }
+
+    private func publishOrdered() {
+        let ordered = Self.orderedApps(
+            apps,
+            basis: orderBasis,
+            addedOrder: addedOrderIDs,
+            customOrder: orderIDs
+        )
         if apps != ordered {
             apps = ordered
+        }
+    }
+
+    /// 把新发现的应用按首次出现的顺序追加到添加顺序末尾，已有的位置不动。
+    nonisolated static func mergedAddedOrder(_ existing: [String], apps: [AppItem]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        result.reserveCapacity(existing.count + apps.count)
+        for id in existing where seen.insert(id).inserted {
+            result.append(id)
+        }
+        for app in apps where seen.insert(app.id).inserted {
+            result.append(app.id)
+        }
+        return result
+    }
+
+    /// 按当前排列顺序依据产出列表。
+    nonisolated static func orderedApps(
+        _ apps: [AppItem],
+        basis: AppOrderBasis,
+        addedOrder: [String],
+        customOrder: [String]
+    ) -> [AppItem] {
+        switch basis {
+        case .added:
+            return applyingOrder(apps, orderIDs: addedOrder)
+        case .name:
+            return apps.sorted {
+                $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+            }
+        case .custom:
+            return applyingOrder(apps, orderIDs: customOrder)
         }
     }
 

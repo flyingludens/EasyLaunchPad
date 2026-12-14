@@ -4,6 +4,7 @@ import SwiftUI
 struct GeneralSettingsView: View {
     @EnvironmentObject private var state: AppState
     @EnvironmentObject private var settings: EasyLaunchPadSettings
+    @EnvironmentObject private var catalog: AppCatalog
     @EnvironmentObject private var updateManager: UpdateManager
     @State private var statusText = ""
 
@@ -41,6 +42,24 @@ struct GeneralSettingsView: View {
                     .labelsHidden()
                     .frame(width: 220)
                 }
+                HStack {
+                    Text("排列顺序依据")
+                    Spacer()
+                    Picker("排列顺序依据", selection: Binding(
+                        get: { catalog.orderBasis },
+                        set: { catalog.setOrderBasis($0) }
+                    )) {
+                        ForEach(AppOrderBasis.allCases) { basis in
+                            Text(basis.title).tag(basis)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .frame(width: 240)
+                }
+                Text("默认按应用加入的顺序排列；拖动图标调整位置后会自动切到「自定义」。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("背景不透明度")
