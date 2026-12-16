@@ -6,21 +6,32 @@ struct PageDotsView: View {
     var onSelect: ((Int) -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: SwiftUITheme.Layout.pageDotsSpacing) {
             ForEach(0..<pageCount, id: \.self) { index in
+                let active = index == currentPage
                 Circle()
-                    .fill(.white.opacity(index == currentPage ? 1 : 0.45))
-                    .frame(
-                        width: index == currentPage ? 14 : 10,
-                        height: index == currentPage ? 14 : 10
+                    .fill(
+                        active
+                            ? SwiftUITheme.ColorRole.onSurface
+                            : SwiftUITheme.ColorRole.onSurface.opacity(Md.Disabled.labelOpacity)
                     )
-                    .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1)
+                    .frame(
+                        width: active
+                            ? SwiftUITheme.Layout.pageDotActiveSize
+                            : SwiftUITheme.Layout.pageDotInactiveSize,
+                        height: active
+                            ? SwiftUITheme.Layout.pageDotActiveSize
+                            : SwiftUITheme.Layout.pageDotInactiveSize
+                    )
                     .animation(.easeInOut(duration: 0.2), value: currentPage)
-                    .frame(width: 22, height: 22) // 扩大点击热区
+                    .frame(
+                        width: SwiftUITheme.Layout.pageDotHitSize,
+                        height: SwiftUITheme.Layout.pageDotHitSize
+                    )
                     .contentShape(Rectangle())
                     .onTapGesture { onSelect?(index) }
             }
         }
-        .padding(.vertical, 20)
+        .padding(.vertical, SwiftUITheme.Layout.pageDotsVerticalPadding)
     }
 }

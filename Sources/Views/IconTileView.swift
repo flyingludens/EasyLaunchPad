@@ -67,11 +67,11 @@ struct IconTileView: View {
     /// 「视图更新过程中修改状态」，SwiftUI 会告警并额外触发一次视图失效。
     private var attributedName: AttributedString {
         var result = AttributedString(app.name)
-        result.font = .system(size: 13, weight: .medium)
-        result.foregroundColor = .white
+        result.font = SwiftUITheme.Font.bodyMedium
+        result.foregroundColor = SwiftUITheme.ColorRole.onSurface
         if !highlight.isEmpty, let range = result.range(of: highlight, options: [.caseInsensitive]) {
-            result[range].font = .system(size: 13, weight: .bold)
-            result[range].backgroundColor = .white.opacity(0.25)
+            result[range].font = SwiftUITheme.Font.bodyStrong
+            result[range].backgroundColor = SwiftUITheme.ColorRole.onSurface.opacity(Md.State.focus)
         }
         return result
     }
@@ -89,7 +89,7 @@ struct IconTileView: View {
                 VStack(spacing: size.nameSpacing) {
                     ZStack {
                         RoundedRectangle(cornerRadius: size.iconCornerRadius, style: .continuous)
-                            .fill(.white.opacity(isSelected ? 0.25 : 0))
+                            .fill(SwiftUITheme.ColorRole.onSurface.opacity(isSelected ? Md.State.focus : 0))
                             .frame(width: size.ringPoint, height: size.ringPoint)
                             .scaleEffect(isSelected ? 1 : 0.9)
                             .animation(.spring(duration: 0.25), value: isSelected)
@@ -98,7 +98,7 @@ struct IconTileView: View {
                     Text(attributedName)
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
-                        .shadow(color: .black.opacity(0.4), radius: 1, y: 1)
+                        .shadow(color: SwiftUITheme.ColorRole.textShadow, radius: 1, y: 1)
                         .frame(width: size.nameWidth, height: size.nameHeight)
                 }
                 .frame(width: size.tileWidth, height: size.tileHeight)
@@ -113,8 +113,8 @@ struct IconTileView: View {
                 if deleteMode {
                     Button(action: onBadge) {
                         Image(systemName: "x.circle.fill")
-                            .font(.system(size: 16))
-                            .foregroundStyle(.white, .red)
+                            .font(SwiftUITheme.Font.icon)
+                            .foregroundStyle(SwiftUITheme.ColorRole.onError, SwiftUITheme.ColorRole.error)
                     }
                     .buttonStyle(.plain)
                     .padding(.trailing, size.badgeTrailing)
@@ -130,9 +130,18 @@ struct IconTileView: View {
         // 抓起来时轻微放大 + 投影：拖动过程要有「拿在手里」的反馈
         .scaleEffect(dragging ? 1.05 : 1)
         .shadow(
-            color: .black.opacity(dragging ? 0.35 : 0),
-            radius: dragging ? 12 : 0,
-            y: dragging ? 8 : 0
+            color: SwiftUITheme.ColorRole.scrim.opacity(
+                dragging ? Md.Elevation.Level3.ambient.alpha : 0
+            ),
+            radius: Md.Elevation.Level3.ambient.blur,
+            y: Md.Elevation.Level3.ambient.y
+        )
+        .shadow(
+            color: SwiftUITheme.ColorRole.scrim.opacity(
+                dragging ? Md.Elevation.Level3.key.alpha : 0
+            ),
+            radius: Md.Elevation.Level3.key.blur,
+            y: Md.Elevation.Level3.key.y
         )
         .animation(.easeOut(duration: 0.12), value: dragging)
         // 让位位移带弹性动画：别的图块被「挤开」一格
@@ -161,7 +170,22 @@ struct IconTileView: View {
             }
         }
         .task(id: app.id) {
-            icon = await IconStore.shared.icon(for: app.url)
+            await loadIcon()
+        }
+    }
+
+    /// 新装应用在拷贝 / 签名完成前，系统只返回带禁用标记的通用占位图。
+    /// 占位图不进缓存，这里按退避重试；bundle 就绪后自动换成真实图标。
+    private func loadIcon() async {
+        let maxAttempts = 30
+        var attempt = 0
+        while !Task.isCancelled {
+            let result = await IconStore.shared.loadIcon(for: app.url)
+            icon = result.image
+            guard result.isPlaceholder, attempt < maxAttempts else { return }
+            let delay = min(0.4 * pow(1.5, Double(attempt)), 4.0)
+            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+            attempt += 1
         }
     }
 
@@ -244,10 +268,14 @@ struct IconTileView: View {
                 .scaleEffect(tilePressed ? 0.88 : 1)
                 .opacity(tilePressed ? 0.55 : 1)
                 .animation(.easeOut(duration: 0.12), value: tilePressed)
-                .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                .shadow(
+                    color: SwiftUITheme.ColorRole.scrim.opacity(Md.Elevation.Level1.ambient.alpha),
+                    radius: Md.Elevation.Level1.ambient.blur,
+                    y: Md.Elevation.Level1.ambient.y
+                )
         } else {
-            RoundedRectangle(cornerRadius: size.iconCornerRadius - 4, style: .continuous)
-                .fill(.white.opacity(0.12))
+            RoundedRectangle(cornerRadius: size.iconCornerRadius, style: .continuous)
+                .fill(SwiftUITheme.ColorRole.onSurface.opacity(Md.State.focus))
                 .frame(width: size.iconPoint, height: size.iconPoint)
         }
     }
@@ -274,7 +302,7 @@ struct IconHitShape: Shape {
         path.addRect(expanded(geometry.bridgeRect(in: rect)))
         path.addRoundedRect(
             in: expanded(geometry.nameRect(in: rect)),
-            cornerSize: CGSize(width: 4, height: 4),
+            cornerSize: CGSize(width: Md.Shape.extraSmall, height: Md.Shape.extraSmall),
             style: .continuous
         )
         return path

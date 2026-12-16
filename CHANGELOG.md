@@ -6,6 +6,18 @@ All notable changes to this project are documented in this file.
 格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### 变更 / Changed
+
+- 界面样式迁移到 fang-material-style（md-fang 标准）：新增 `Sources/Material/` 令牌层（MD 颜色 / 字阶 / 形状 / 阴影 + FD 桌面密度），启动器搜索栏、页码圆点、图标标签与阴影、菜单栏面板、设置窗口全部改用令牌与 MD 自创组件（分区卡片、设置行、按钮、开关、分段控件），固定深色外观；业务代码不再写裸色值 / 字号 / 圆角。
+  The UI now follows fang-material-style (md-fang standard): a token layer under `Sources/Material/` supplies MD colors, typescale, shapes and elevation plus FD desktop density, and the launcher chrome, menu bar panel and settings window all consume tokens through SwiftUI ports of the library's own components. The app stays in dark appearance and business code no longer hardcodes colors, font sizes or corner radii.
+
+### 修复 / Fixed
+
+- 新安装的应用可能一直显示带禁用标记的通用图标。原因：应用还在拷贝或签名未完成时目录刷新就收录了它，`NSWorkspace` 此时只返回临时占位图，图标缓存把它永久保存了。现在图标层识别这种占位图且不写缓存，图块按退避自动重试，等 bundle 就绪后换成真实图标。
+  Newly installed apps could stay stuck on the generic application icon with a prohibited badge. While an app was still being copied or signed, a directory refresh listed it and `NSWorkspace` returned only a temporary placeholder, which the icon cache kept forever. The icon store now detects that placeholder, skips caching it, and the tile retries with backoff until the real icon is available.
+
 ## [2.7.9] - 2026-12-15
 
 ### 新增 / Added

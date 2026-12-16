@@ -40,13 +40,19 @@ final class StatusBarPanelController: NSObject, ObservableObject {
         }
 
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 244, height: 120),
+            contentRect: NSRect(
+                x: 0,
+                y: 0,
+                width: SwiftUITheme.Layout.menuPanelWidth,
+                height: 120
+            ),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.hasShadow = true
         panel.level = .statusBar
         panel.isReleasedWhenClosed = false

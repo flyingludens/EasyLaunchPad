@@ -10,20 +10,25 @@ struct HotkeyRecorderView: View {
     var onRecordingChange: (Bool) -> Void = { _ in }
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Button {
+        VStack(alignment: .trailing, spacing: Md.Spacing.space4) {
+            FdButton(kind: .outlined) {
                 beginRecording()
             } label: {
                 Text(recording
                     ? "按下新快捷键…"
                     : HotkeyFormatter.displayText(keyCode: settings.hotkeyKeyCode, modifiers: settings.hotkeyModifiers))
-                    .frame(minWidth: 110)
+                    .frame(minWidth: SwiftUITheme.Layout.hotkeyMinWidth)
             }
             if let hint {
                 Text(hint)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                    .font(SwiftUITheme.Font.small)
+                    .foregroundStyle(SwiftUITheme.ColorRole.error)
             }
+        }
+        .onDisappear {
+            // 切走标签页时视图被移除；不摘掉事件监视器会继续吞掉所有按键，
+            // 热键也停留在暂停注册状态。
+            stopRecording()
         }
     }
 

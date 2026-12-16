@@ -15,7 +15,8 @@ enum LaunchpadLayoutMetrics {
     static let searchTopPadding: CGFloat = 56
 
     /// 搜索栏自身高度，与 `SearchBarView` 的 `frame(height:)` 同源。
-    static let searchBarHeight: CGFloat = 36
+    /// 取 FD 桌面紧凑控件高（36），不改变既有网格行数。
+    static let searchBarHeight: CGFloat = Fd.Layout.buttonHeight
 
     /// 搜索栏与网格之间的间距。
     static let gridTopSpacing: CGFloat = 60

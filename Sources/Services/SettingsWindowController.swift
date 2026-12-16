@@ -13,12 +13,19 @@ final class SettingsWindowController {
     func show(state: AppState) {
         if window == nil {
             let settingsWindow = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 480, height: 400),
+                contentRect: NSRect(
+                    x: 0,
+                    y: 0,
+                    width: SwiftUITheme.Layout.settingsWindowWidth,
+                    height: SwiftUITheme.Layout.settingsWindowHeight
+                ),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
             settingsWindow.title = "EasyLaunchPad 设置"
+            settingsWindow.appearance = NSAppearance(named: .darkAqua)
+            settingsWindow.backgroundColor = Md.Color.surface
             settingsWindow.isReleasedWhenClosed = false
             settingsWindow.tabbingMode = .disallowed
             settingsWindow.setFrameAutosaveName("EasyLaunchPadSettings")

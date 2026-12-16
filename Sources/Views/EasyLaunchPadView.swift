@@ -62,8 +62,8 @@ struct EasyLaunchPadView: View {
                 .ignoresSafeArea()
             LinearGradient(
                 colors: [
-                    .black.opacity(appearance.dimOpacity),
-                    .black.opacity(appearance.dimOpacity * 0.75)
+                    SwiftUITheme.ColorRole.scrim.opacity(appearance.dimOpacity),
+                    SwiftUITheme.ColorRole.scrim.opacity(appearance.dimOpacity * 0.75)
                 ],
                 startPoint: .top,
                 endPoint: .bottom

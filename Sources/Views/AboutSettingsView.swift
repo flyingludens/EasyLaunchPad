@@ -11,20 +11,24 @@ struct AboutSettingsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: Md.Spacing.space12) {
             Image(nsImage: NSApp.applicationIconImage)
                 .resizable()
-                .frame(width: 96, height: 96)
+                .frame(
+                    width: SwiftUITheme.Layout.aboutIconSize,
+                    height: SwiftUITheme.Layout.aboutIconSize
+                )
             Text("EasyLaunchPad")
-                .font(.title2.weight(.semibold))
+                .font(SwiftUITheme.Font.appTitle)
+                .foregroundStyle(SwiftUITheme.ColorRole.onSurface)
             Text("版本 \(version) (\(build))")
-                .font(.callout)
-                .foregroundStyle(.secondary)
+                .font(SwiftUITheme.Font.body)
+                .foregroundStyle(SwiftUITheme.ColorRole.onSurfaceVariant)
             Text("© 2026 flyingludens")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .font(SwiftUITheme.Font.small)
+                .foregroundStyle(SwiftUITheme.ColorRole.onSurfaceVariant)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(24)
+        .padding(Fd.Layout.windowPadding)
     }
 }

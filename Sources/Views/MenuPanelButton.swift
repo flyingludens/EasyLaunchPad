@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 菜单栏面板中的行按钮：悬停高亮（模拟原生菜单项）。
+/// 菜单栏面板中的行按钮：悬停高亮（MD 状态层 + 菜单项令牌）。
 /// 面板所有条目统一使用本组件，保证样式一致。
 /// `trailing` 为行尾附加内容（如更新状态），不影响默认样式。
 struct MenuPanelButton<Trailing: View>: View {
@@ -32,19 +32,23 @@ struct MenuPanelButton<Trailing: View>: View {
     }
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: Md.Spacing.space8) {
             Text(title)
-                .font(.body)
-                .foregroundStyle(titleColor ?? .primary)
+                .font(SwiftUITheme.Font.bodyMedium)
+                .foregroundStyle(titleColor ?? SwiftUITheme.ColorRole.onSurface)
             Spacer(minLength: 0)
             trailing
         }
+        .padding(.horizontal, SwiftUITheme.Layout.menuItemPaddingHorizontal)
+        .frame(minHeight: SwiftUITheme.Layout.menuItemHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill(isHovered ? Color.accentColor : Color.clear)
+            RoundedRectangle(cornerRadius: SwiftUITheme.Layout.menuItemCorner, style: .continuous)
+                .fill(
+                    isHovered
+                        ? SwiftUITheme.ColorRole.onSurface.opacity(Md.State.hover)
+                        : Color.clear
+                )
         )
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }

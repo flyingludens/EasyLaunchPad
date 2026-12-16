@@ -5,11 +5,18 @@ import Foundation
 actor IconStore {
     static let shared = IconStore()
 
+    struct IconLoadResult {
+        let image: NSImage
+        /// 应用仍在拷贝 / 签名未就绪时，`NSWorkspace` 只给带禁用标记的通用应用图标。
+        /// 这类图标不能进缓存，否则安装完成后图块永远停在占位图上。
+        let isPlaceholder: Bool
+    }
+
     private let cache = NSCache<NSString, NSImage>()
 
     /// 同一路径的在途请求。视图里每个图块各自 `.task` 取图标，同一应用
     /// 在翻页/重建页面时会被重复请求；不合并就会重复走 `NSWorkspace`。
-    private var inFlight: [NSString: Task<NSImage, Never>] = [:]
+    private var inFlight: [NSString: Task<IconLoadResult, Never>] = [:]
 
     /// 缓存条数下限。实际上限由 `prewarm` 按应用数抬高：
     /// 固定值在应用数超过它时会让 NSCache 频繁淘汰，
@@ -21,19 +28,31 @@ actor IconStore {
     }
 
     func icon(for url: URL?) async -> NSImage {
-        guard let url else { return Self.placeholderIcon }
+        await loadIcon(for: url).image
+    }
+
+    /// 取图标并标记是否为临时占位图。临时占位图不写入缓存，调用方可稍后重试。
+    func loadIcon(for url: URL?) async -> IconLoadResult {
+        guard let url else {
+            return IconLoadResult(image: Self.placeholderIcon, isPlaceholder: false)
+        }
         let key = url.path as NSString
-        if let cached = cache.object(forKey: key) { return cached }
+        if let cached = cache.object(forKey: key) {
+            return IconLoadResult(image: cached, isPlaceholder: false)
+        }
         if let running = inFlight[key] { return await running.value }
 
-        let task = Task<NSImage, Never>.detached(priority: .userInitiated) {
-            NSWorkspace.shared.icon(forFile: url.path)
+        let task = Task<IconLoadResult, Never>.detached(priority: .userInitiated) {
+            let image = NSWorkspace.shared.icon(forFile: url.path)
+            return IconLoadResult(image: image, isPlaceholder: Self.isGenericPlaceholder(image))
         }
         inFlight[key] = task
-        let image = await task.value
+        let result = await task.value
         inFlight[key] = nil
-        cache.setObject(image, forKey: key)
-        return image
+        if !result.isPlaceholder {
+            cache.setObject(result.image, forKey: key)
+        }
+        return result
     }
 
     /// 后台预热所有应用图标，首次呼出即时显示。
@@ -61,6 +80,68 @@ actor IconStore {
     }
 
     private static let placeholderIcon = NSWorkspace.shared.icon(for: .application)
+
+    /// `NSWorkspace` 按「失效应用」合成的通用图标底色：白色圆角方 + 浅蓝网格。
+    /// 失效 bundle 在此基础上叠加禁用标记；真实应用图标与之差异远大于阈值。
+    private static let genericApplicationIcon = NSWorkspace.shared.icon(for: .applicationBundle)
+    private static let placeholderRasterSide = 32
+    private static let placeholderDifferenceThreshold = 0.5
+
+    /// 判断图标是否为失效/未完成应用的占位图（含禁用标记的通用应用图标）。
+    nonisolated static func isGenericPlaceholder(_ image: NSImage) -> Bool {
+        guard let candidate = rasterizedPixels(image),
+              let generic = rasterizedPixels(genericApplicationIcon),
+              candidate.count == generic.count,
+              !candidate.isEmpty
+        else { return false }
+        var differing = 0
+        let pixelCount = candidate.count / 4
+        for index in 0..<pixelCount {
+            let offset = index * 4
+            let delta = abs(Int(candidate[offset]) - Int(generic[offset]))
+                + abs(Int(candidate[offset + 1]) - Int(generic[offset + 1]))
+                + abs(Int(candidate[offset + 2]) - Int(generic[offset + 2]))
+            if delta > 24 { differing += 1 }
+        }
+        return Double(differing) / Double(pixelCount) < placeholderDifferenceThreshold
+    }
+
+    /// 把图标按固定小尺寸光栅化成 RGBA 字节；只在内存里做占位比较，不落盘。
+    private nonisolated static func rasterizedPixels(_ image: NSImage) -> [UInt8]? {
+        let side = placeholderRasterSide
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: side,
+            pixelsHigh: side,
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: side * 4,
+            bitsPerPixel: 32
+        ), let context = NSGraphicsContext(bitmapImageRep: rep) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = context
+        context.imageInterpolation = .high
+        image.draw(
+            in: NSRect(x: 0, y: 0, width: side, height: side),
+            from: .zero,
+            operation: .copy,
+            fraction: 1
+        )
+        context.flushGraphics()
+        guard let base = rep.bitmapData else { return nil }
+        let rowBytes = rep.bytesPerRow
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(side * side * 4)
+        for y in 0..<side {
+            let row = base.advanced(by: y * rowBytes)
+            pixels.append(contentsOf: UnsafeBufferPointer(start: row, count: side * 4))
+        }
+        return pixels
+    }
 
     /// 清空缓存。基准测试要测「冷启动解码」时必须先丢掉已缓存图标，
     /// 否则量到的是缓存命中路径，说明不了预热成本。

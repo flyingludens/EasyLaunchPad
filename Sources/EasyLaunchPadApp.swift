@@ -12,6 +12,7 @@ struct EasyLaunchPadApp: App {
                 .environmentObject(state.settings)
                 .environmentObject(state.catalog)
                 .environmentObject(state.updateManager)
+                .preferredColorScheme(.dark)
         }
     }
 }
