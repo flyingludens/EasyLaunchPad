@@ -25,7 +25,7 @@ final class StoreTests: XCTestCase {
         let defaults = UserDefaults.standard
         for key in ["hotkeyKeyCode", "hotkeyModifiers", "iconSize",
                     "hiddenApps", "manualApps", "appOrder", "appAddedOrder",
-                    "appOrderBasis", "backgroundOpacity",
+                    "appAddedOrderRevision", "appOrderBasis", "backgroundOpacity",
                     "backgroundTransparency", "backgroundDim", "lastPageIndex"] {
             defaults.removeObject(forKey: key)
         }
@@ -129,6 +129,12 @@ final class StoreTests: XCTestCase {
 
     func testAddedOrderEmptyWhenMissing() {
         XCTAssertEqual(EasyLaunchPadStore.loadAppAddedOrder(), [])
+    }
+
+    func testAddedOrderRevisionDefaultsToZeroAndRoundTrips() {
+        XCTAssertEqual(EasyLaunchPadStore.loadAppAddedOrderRevision(), 0)
+        EasyLaunchPadStore.saveAppAddedOrderRevision(1)
+        XCTAssertEqual(EasyLaunchPadStore.loadAppAddedOrderRevision(), 1)
     }
 
     /// 首次使用（两个键都没有）默认按添加顺序。

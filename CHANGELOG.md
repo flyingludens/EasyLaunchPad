@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### 修复 / Fixed
 
+- 「按添加顺序」看起来仍按名称排列。原因：首次记录添加顺序时沿用了按名称排序的扫描结果，导致「按添加顺序」和「按名称」内容相同。现在用应用 bundle 的创建时间初始化添加顺序，并通过版本号对已有用户重建一次；之后新装应用仍追加在末尾。
+  "By added order" still looked alphabetical. The first added-order list was seeded from the name-sorted scan result, so it matched name ordering. It is now initialized from each app bundle's creation date, with a one-time versioned rebuild for existing users; later installs still append to the end.
 - 新安装的应用可能一直显示带禁用标记的通用图标。原因：应用还在拷贝或签名未完成时目录刷新就收录了它，`NSWorkspace` 此时只返回临时占位图，图标缓存把它永久保存了。现在图标层识别这种占位图且不写缓存，图块按退避自动重试，等 bundle 就绪后换成真实图标。
   Newly installed apps could stay stuck on the generic application icon with a prohibited badge. While an app was still being copied or signed, a directory refresh listed it and `NSWorkspace` returned only a temporary placeholder, which the icon cache kept forever. The icon store now detects that placeholder, skips caching it, and the tile retries with backoff until the real icon is available.
 

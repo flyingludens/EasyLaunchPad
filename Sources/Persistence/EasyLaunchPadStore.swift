@@ -24,6 +24,7 @@ enum EasyLaunchPadStore {
         static let autoCheckUpdates = "autoCheckUpdates"
         static let appOrder = "appOrder"
         static let appAddedOrder = "appAddedOrder"
+        static let appAddedOrderRevision = "appAddedOrderRevision"
         static let appOrderBasis = "appOrderBasis"
         static let backgroundOpacity = "backgroundOpacity"
         /// 上次停留的页码，下次呼出与下次启动都从这里恢复。
@@ -89,6 +90,16 @@ enum EasyLaunchPadStore {
 
     static func saveAppAddedOrder(_ ids: [String]) {
         defaults.set(ids, forKey: Key.appAddedOrder)
+    }
+
+    /// 添加顺序的生成规则版本。旧版升级后没有该键（0），
+    /// 需按 bundle 创建时间重建一次，修正早期按名称写入的添加顺序。
+    static func loadAppAddedOrderRevision() -> Int {
+        defaults.integer(forKey: Key.appAddedOrderRevision)
+    }
+
+    static func saveAppAddedOrderRevision(_ revision: Int) {
+        defaults.set(revision, forKey: Key.appAddedOrderRevision)
     }
 
     /// 读取排列顺序依据。

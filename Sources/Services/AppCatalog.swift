@@ -13,6 +13,9 @@ final class AppCatalog: ObservableObject {
     private var orderIDs: [String] = []
     /// 应用首次被目录收录的 ID 顺序，新发现的应用追加在末尾。
     private var addedOrderIDs: [String] = []
+    /// 添加顺序生成规则版本；低于当前版本时按 bundle 创建时间重建添加顺序。
+    private var addedOrderRevision = 0
+    private static let currentAddedOrderRevision = 1
     private let selfBundleID = Bundle.main.bundleIdentifier ?? ""
     private var refreshScheduled = false
     /// 在途扫描期间收到的刷新请求，扫描结束后补跑。
@@ -29,6 +32,7 @@ final class AppCatalog: ObservableObject {
         manualURLs = EasyLaunchPadStore.loadManualURLs()
         orderIDs = EasyLaunchPadStore.loadAppOrder()
         addedOrderIDs = EasyLaunchPadStore.loadAppAddedOrder()
+        addedOrderRevision = EasyLaunchPadStore.loadAppAddedOrderRevision()
         orderBasis = EasyLaunchPadStore.loadAppOrderBasis()
     }
 
@@ -113,10 +117,20 @@ final class AppCatalog: ObservableObject {
         }.value
         // 磁盘上已不存在的「已删除」标记不再需要，否则重装同名应用会被永久过滤
         pruneTrashedIDs(against: newApps)
-        let mergedAddedOrder = Self.mergedAddedOrder(addedOrderIDs, apps: newApps)
-        if mergedAddedOrder != addedOrderIDs {
-            addedOrderIDs = mergedAddedOrder
-            EasyLaunchPadStore.saveAppAddedOrder(mergedAddedOrder)
+        let appsByAddedDate = Self.orderedByAddedDate(newApps)
+        if addedOrderRevision < Self.currentAddedOrderRevision {
+            // 旧版首次记录时沿用了名称排序，导致「按添加顺序」与按名称完全相同；
+            // 升级后用 bundle 创建时间重建，之后只追加新应用。
+            addedOrderIDs = Self.mergedAddedOrder([], apps: appsByAddedDate)
+            addedOrderRevision = Self.currentAddedOrderRevision
+            EasyLaunchPadStore.saveAppAddedOrder(addedOrderIDs)
+            EasyLaunchPadStore.saveAppAddedOrderRevision(addedOrderRevision)
+        } else {
+            let mergedAddedOrder = Self.mergedAddedOrder(addedOrderIDs, apps: appsByAddedDate)
+            if mergedAddedOrder != addedOrderIDs {
+                addedOrderIDs = mergedAddedOrder
+                EasyLaunchPadStore.saveAppAddedOrder(mergedAddedOrder)
+            }
         }
         let ordered = Self.orderedApps(
             newApps,
@@ -147,7 +161,7 @@ final class AppCatalog: ObservableObject {
             let id = bundle.bundleIdentifier ?? url.deletingPathExtension().lastPathComponent
             guard !hiddenIDs.contains(id), !trashed.contains(id), byID[id] == nil else { continue }
             let name = displayName(for: bundle, fallback: url.deletingPathExtension().lastPathComponent)
-            byID[id] = AppItem(id: id, name: name, url: url)
+            byID[id] = AppItem(id: id, name: name, url: url, addedAt: creationDate(of: url))
         }
         return byID.values
             .filter { $0.id != selfID }
@@ -205,6 +219,23 @@ final class AppCatalog: ObservableObject {
             result.append(app.id)
         }
         return result
+    }
+
+    /// 按 bundle 创建时间从早到晚排列；时间相同或缺失时按名称稳定排序。
+    nonisolated static func orderedByAddedDate(_ apps: [AppItem]) -> [AppItem] {
+        apps.sorted { lhs, rhs in
+            switch (lhs.addedAt, rhs.addedAt) {
+            case let (left?, right?):
+                if left != right { return left < right }
+            case (nil, _?):
+                return false
+            case (_?, nil):
+                return true
+            case (nil, nil):
+                break
+            }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
     }
 
     /// 按当前排列顺序依据产出列表。
@@ -306,10 +337,14 @@ final class AppCatalog: ObservableObject {
                 guard let bundle = Bundle(url: appURL) else { continue }
                 let id = bundle.bundleIdentifier ?? appURL.deletingPathExtension().lastPathComponent
                 let name = displayName(for: bundle, fallback: appURL.deletingPathExtension().lastPathComponent)
-                items.append(AppItem(id: id, name: name, url: appURL))
+                items.append(AppItem(id: id, name: name, url: appURL, addedAt: creationDate(of: appURL)))
             }
         }
         return items
+    }
+
+    private nonisolated static func creationDate(of url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate
     }
 
     private nonisolated static func displayName(for bundle: Bundle, fallback: String) -> String {

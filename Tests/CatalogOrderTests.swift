@@ -4,13 +4,13 @@ import XCTest
 final class CatalogOrderTests: XCTestCase {
     override func setUp() {
         super.setUp()
-        for key in ["appOrder", "appAddedOrder", "appOrderBasis", "hiddenApps", "manualApps"] {
+        for key in ["appOrder", "appAddedOrder", "appAddedOrderRevision", "appOrderBasis", "hiddenApps", "manualApps"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
     }
 
     override func tearDown() {
-        for key in ["appOrder", "appAddedOrder", "appOrderBasis", "hiddenApps", "manualApps"] {
+        for key in ["appOrder", "appAddedOrder", "appAddedOrderRevision", "appOrderBasis", "hiddenApps", "manualApps"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         super.tearDown()
@@ -68,6 +68,30 @@ final class CatalogOrderTests: XCTestCase {
         let apps = [app("a"), app("b")]
         let merged = AppCatalog.mergedAddedOrder(["a", "a"], apps: apps)
         XCTAssertEqual(merged, ["a", "b"])
+    }
+
+    func testOrderedByAddedDateSortsOldestFirstThenName() {
+        let base = Date(timeIntervalSince1970: 1_000)
+        let apps = [
+            AppItem(id: "c", name: "Charlie", url: nil, addedAt: base.addingTimeInterval(20)),
+            AppItem(id: "b", name: "Bravo", url: nil, addedAt: base),
+            AppItem(id: "a", name: "Alpha", url: nil, addedAt: base),
+            AppItem(id: "d", name: "Delta", url: nil, addedAt: nil),
+        ]
+        XCTAssertEqual(AppCatalog.orderedByAddedDate(apps).map(\.id), ["a", "b", "c", "d"])
+    }
+
+    func testSeededAddedOrderUsesCreationDateNotAlphabeticalOrder() {
+        let base = Date(timeIntervalSince1970: 2_000)
+        let apps = [
+            AppItem(id: "z", name: "Zulu", url: nil, addedAt: base),
+            AppItem(id: "a", name: "Alpha", url: nil, addedAt: base.addingTimeInterval(60)),
+        ]
+        let seeded = AppCatalog.mergedAddedOrder(
+            [],
+            apps: AppCatalog.orderedByAddedDate(apps)
+        )
+        XCTAssertEqual(seeded, ["z", "a"], "按添加顺序应反映加入时间，而不是名称顺序")
     }
 
     // MARK: - 排列顺序依据
